@@ -7,6 +7,7 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.util.Map;
 
 @Repository
 public class DocumentDao {
@@ -16,7 +17,12 @@ public class DocumentDao {
     public DocumentDao(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
-
+    public Map<String, Object> findById(int id) {
+        // SQL: SELECT id, title, original_name, file_path, file_type FROM document WHERE id = ?
+        String sql = "SELECT id,title,original_name,file_path,file_type FROM document WHERE id=?";
+        return jdbcTemplate.queryForMap(sql,id);
+        // 用 queryForMap 查找不到会抛 EmptyResultDataAccessException
+    }
     /** 插入一条文档记录，返回数据库生成的自增 id */
     public int insert(String title, String originalName, int categoryId, int uploaderId,
                       String filePath, long fileSize, String fileType) {

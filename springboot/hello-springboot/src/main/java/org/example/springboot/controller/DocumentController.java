@@ -1,13 +1,12 @@
 package org.example.springboot.controller;
 
+import org.springframework.core.io.Resource;
 import org.example.springboot.common.ApiException;
 import org.example.springboot.dao.DocumentDao;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;   // ← 新
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;   // ← 新
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -18,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-@RestController                          // ← 缺：登记成 Bean，并且返回值自动转 JSON
+@RestController// ← 缺：登记成 Bean，并且返回值自动转 JSON
 @RequestMapping("/api/documents")        // ← 缺：路径前缀，让请求落进 /api/** 被拦截器管
 public class DocumentController {
     @Value("${app.upload-dir}")
@@ -99,5 +98,12 @@ public class DocumentController {
                 "categoryId", categoryId,
                 "uploaderId", uploaderId);
 
+    }
+    @GetMapping("/{id}/download")
+    public ResponseEntity<Resource> download(@PathVariable int id) {
+        Map<String, Object> row = documentDao.findById(id);
+        Path file = Paths.get(uploadDir, (String) row.get("file_path")).toAbsolutePath().normalize();
+        Resource resource = new FileSystemResource(file);
+        return ResponseEntity.ok().body(resource);
     }
 }
