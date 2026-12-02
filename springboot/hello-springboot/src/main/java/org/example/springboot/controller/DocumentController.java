@@ -128,17 +128,22 @@ public class DocumentController {
                 .header("Content-Disposition", "attachment; filename=\"" + encoded + "\"")
                 .body(resource);
     }
+    /**
+     * 列表接口：GET /api/documents?page=1&size=10&categoryId=2&keyword=xxx
+     * 两个筛选参数用 Integer/包装类，是因为 int 默认值 0 无法表达"用户根本没传这个参数"，
+     * 用 int 会导致 categoryId != null 永远成立，每次都拼上 AND category_id = 0 → 查出 0 条。
+     */
     @GetMapping
     public Map<String, Object> list(@RequestParam(defaultValue = "1") int page,
                                     @RequestParam(defaultValue = "10") int size,
                                     @RequestParam(required = false) Integer categoryId,
                                     @RequestParam(required = false) String keyword) {
-        if (page < 1) page = 1;
+        if (page < 1) page = 1;      // 否则 offset 会算成负数 → SQL 语法错 → 500
         if (size < 1) size = 10;
-        if (size > 50) size = 50;
+        if (size > 50) size = 50;    // 上限：防止有人传 size=100000 把整表拉进内存
         int offset = (page - 1) * size;
         return Map.of(
-                "total", documentDao.countSearch(categoryId, keyword),
+                "total", documentDao.countSearch(categoryId, keyword),   // 总数与列表用同一套条件
                 "page", page,
                 "size", size,
                 "items", documentDao.search(categoryId, keyword, offset, size));
