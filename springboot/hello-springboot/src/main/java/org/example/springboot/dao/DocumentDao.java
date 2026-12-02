@@ -54,4 +54,39 @@ public class DocumentDao {
         String sql = "UPDATE document SET download_count = download_count + 1 WHERE id = ?";
         jdbcTemplate.update(sql, id);
     }
+    private static final String LIST_COLUMNS =
+            "id, title, original_name, category_id, uploader_id, "
+                    + "file_size, file_type, audit_status, download_count, created_at";
+
+    public java.util.List<java.util.Map<String, Object>> search(
+            Integer categoryId, String keyword, int offset, int size) {
+        StringBuilder sql = new StringBuilder("SELECT " + LIST_COLUMNS + " FROM document WHERE 1=1");
+        java.util.List<Object> args = new java.util.ArrayList<>();
+        appendConditions(sql, args, categoryId, keyword);
+        sql.append(" ORDER BY created_at DESC, id DESC LIMIT ?, ?");
+        args.add(offset);
+        args.add(size);
+        return jdbcTemplate.queryForList(sql.toString(), args.toArray());
+    }
+
+    public int countSearch(Integer categoryId, String keyword) {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM document WHERE 1=1");
+        java.util.List<Object> args = new java.util.ArrayList<>();
+        appendConditions(sql, args, categoryId, keyword);
+        Integer n = jdbcTemplate.queryForObject(sql.toString(), Integer.class, args.toArray());
+        return n == null ? 0 : n;
+    }
+
+    /** 唯一的条件拼装处：list 和 count 共用，保证两边条件永远一致 */
+    private void appendConditions(StringBuilder sql, java.util.List<Object> args,
+                                  Integer categoryId, String keyword) {
+        if (categoryId != null) {
+            sql.append(" AND category_id = ?");
+            args.add(categoryId);
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            sql.append(" AND title LIKE ?");
+            args.add("%" + keyword.trim() + "%");
+        }
+    }
 }

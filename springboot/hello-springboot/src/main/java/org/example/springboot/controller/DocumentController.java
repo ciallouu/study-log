@@ -128,4 +128,19 @@ public class DocumentController {
                 .header("Content-Disposition", "attachment; filename=\"" + encoded + "\"")
                 .body(resource);
     }
+    @GetMapping
+    public Map<String, Object> list(@RequestParam(defaultValue = "1") int page,
+                                    @RequestParam(defaultValue = "10") int size,
+                                    @RequestParam(required = false) Integer categoryId,
+                                    @RequestParam(required = false) String keyword) {
+        if (page < 1) page = 1;
+        if (size < 1) size = 10;
+        if (size > 50) size = 50;
+        int offset = (page - 1) * size;
+        return Map.of(
+                "total", documentDao.countSearch(categoryId, keyword),
+                "page", page,
+                "size", size,
+                "items", documentDao.search(categoryId, keyword, offset, size));
+    }
 }
