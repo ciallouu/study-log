@@ -5,11 +5,14 @@ import org.example.springboot.common.ApiException;
 import org.example.springboot.dao.DocumentDao;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -101,9 +104,28 @@ public class DocumentController {
     }
     @GetMapping("/{id}/download")
     public ResponseEntity<Resource> download(@PathVariable int id) {
-        Map<String, Object> row = documentDao.findById(id);
+        Map<String, Object> row;
+        try {
+            row = documentDao.findById(id);
+        } catch (EmptyResultDataAccessException e) {
+            throw new ApiException(404, "资料不存在");
+        }
+
         Path file = Paths.get(uploadDir, (String) row.get("file_path")).toAbsolutePath().normalize();
+        if (!Files.exists(file)) {
+            throw new ApiException(404, "文件已丢失，请联系管理员");
+        }
+        documentDao.increaseDownloadCount(id);
         Resource resource = new FileSystemResource(file);
-        return ResponseEntity.ok().body(resource);
+
+        String rawName = (String) row.get("original_name");
+        if (rawName == null || rawName.isBlank()) {
+            rawName = "document";
+        }
+        String encoded = URLEncoder.encode(rawName, StandardCharsets.UTF_8).replace("+", "%20");
+
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"" + encoded + "\"")
+                .body(resource);
     }
 }
