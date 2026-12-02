@@ -49,4 +49,9 @@ public class DocumentDao {
         }
         return key.intValue();
     }
+    /** 下载计数 +1：必须交给数据库做原子自增，不能先查再写 */
+    public void increaseDownloadCount(int id) {
+        String sql = "UPDATE document SET download_count = download_count + 1 WHERE id = ?";
+        jdbcTemplate.update(sql, id);
+    }
 }
