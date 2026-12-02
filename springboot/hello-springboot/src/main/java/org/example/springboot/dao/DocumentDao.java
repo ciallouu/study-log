@@ -60,12 +60,19 @@ public class DocumentDao {
 
     public java.util.List<java.util.Map<String, Object>> search(
             Integer categoryId, String keyword, int offset, int size) {
+        // WHERE 1=1 是"占位的恒真条件"：SQL 语法要求 WHERE 只能出现一次、AND 必须挂在已有条件后面，
+        // 有了它，后面每个可选条件都能无脑用 " AND " 开头，不必判断"我是不是第一个条件"。
         StringBuilder sql = new StringBuilder("SELECT " + LIST_COLUMNS + " FROM document WHERE 1=1");
+        // args 与 SQL 里的 ? 是"按位置一一对应"：第 n 个 ? 取 args[n-1]，数量和顺序都必须完全一致，
+        // 顺序错了不会报错，只会查出错误的数据（最危险的静默 bug）。
         java.util.List<Object> args = new java.util.ArrayList<>();
         appendConditions(sql, args, categoryId, keyword);
+        // id DESC 不是装饰：created_at 不唯一，同秒插入的多行之间数据库可以任意排列，
+        // 而 LIMIT 分页每次都是重新查一遍 → 顺序不稳定就会出现"第 2 页重复第 1 页、某些行永远翻不到"。
+        // 加上唯一键 id 后排序键组合唯一，每次返回顺序完全一致（稳定排序 / total ordering）。
         sql.append(" ORDER BY created_at DESC, id DESC LIMIT ?, ?");
-        args.add(offset);
-        args.add(size);
+        args.add(offset);   // 对应倒数第 2 个 ?，offset = 跳过多少行（不是页码：(page-1)*size）
+        args.add(size);     // 对应最后一个 ?
         return jdbcTemplate.queryForList(sql.toString(), args.toArray());
     }
 
@@ -77,7 +84,12 @@ public class DocumentDao {
         return n == null ? 0 : n;
     }
 
-    /** 唯一的条件拼装处：list 和 count 共用，保证两边条件永远一致 */
+    /**
+     * 条件拼装的唯一入口：search（取数据）和 countSearch（取总数）都只调它。
+     * 为什么不各写一遍：两处手写同样 if，将来加一个筛选条件时改了一处忘了另一处，
+     * 就会出现"总数说 44 条、实际翻到第 5 页就空了"——这类 bug 极难发现，只能靠结构上消灭它。
+     * params 只能是值（? 占位），绝不把用户输入拼进 SQL 字符串，否则就是 SQL 注入。
+     */
     private void appendConditions(StringBuilder sql, java.util.List<Object> args,
                                   Integer categoryId, String keyword) {
         if (categoryId != null) {
