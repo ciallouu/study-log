@@ -1,5 +1,6 @@
 package org.example.springboot.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.time.LocalDateTime;
@@ -9,7 +10,8 @@ import java.time.LocalDateTime;
  * 字段名用驼峰，数据库用下划线，映射在 UserDao 的 RowMapper 里手工做（不靠框架魔法）。
  *
  * JsonInclude(NON_NULL)：值为 null 的字段不参与 JSON 序列化。
- * 这样列表接口里 passwordHash 为 null 时，连字段名都不会出现在响应里。
+ * @JsonIgnore：passwordHash 永远不参与 JSON（无论是否为 null），
+ *   这是"从根上禁止"而不是"靠调用方记得别查这一列"。
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class User {
@@ -18,6 +20,8 @@ public class User {
     private String username;
 
     /** 数据库 password_hash，BCrypt 密文，长度 60。对外绝对不能返回这个字段。 */
+    /** 数据库 password_hash，BCrypt 密文，长度 60。对外绝对不能返回这个字段。 */
+    @JsonIgnore                                              // ← 新增这一行
     private String passwordHash;
 
     /** 1 = 普通学生，2 = 管理员 */

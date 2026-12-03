@@ -1,5 +1,6 @@
 package org.example.springboot.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
 import org.example.springboot.dto.LoginRequest;
 import org.example.springboot.dto.LoginResponse;
 import org.example.springboot.dto.RegisterRequest;
@@ -27,7 +28,7 @@ public class AuthController {
         authService.register(req);
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
-
+    @Operation(summary = "用户登录", description = "用户名密码换 JWT，成功返回 200 + token")
     /** POST /api/auth/login  body: {"username":"x","password":"123456"} → {token, username, role, expiresIn} */
     @PostMapping("/login")
     public LoginResponse login(@RequestBody LoginRequest req) {
