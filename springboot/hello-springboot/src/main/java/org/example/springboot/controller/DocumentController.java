@@ -6,6 +6,7 @@ import org.example.springboot.dao.DocumentDao;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -30,7 +31,7 @@ public class DocumentController {
     public DocumentController(DocumentDao documentDao) {
         this.documentDao = documentDao;
     }
-    @PostMapping("/upload")
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Map<String, Object> upload(
             @RequestParam("file") MultipartFile file,
             @RequestParam("title") String title,
