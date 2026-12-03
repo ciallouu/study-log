@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>校园资料共享平台</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<script src="app.js"></script>
+<script>
+  // 首页只做一件事：有票去列表，没票去登录（省得用户记两个地址）
+  location.replace(getToken() ? 'list.html' : 'login.html');
+</script>
+</body>
+</html>

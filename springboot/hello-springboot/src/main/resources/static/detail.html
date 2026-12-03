@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>资料详情 · 校园资料共享平台</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">校园<span>资料</span>共享</div>
+  <div class="nav">
+    <a href="list.html">资料列表</a>
+    <a href="upload.html">上传资料</a>
+  </div>
+  <div class="right" id="userbox"></div>
+</div>
+
+<div class="wrap">
+  <div class="card">
+    <div id="alert" class="alert"></div>
+    <h3 id="title" style="margin:0 0 12px">加载中…</h3>
+    <dl class="kv" id="kv"></dl>
+    <p style="margin-bottom:0" id="ops" hidden>
+      <button class="primary" id="btn-download">下载</button>
+      <a class="btn" href="list.html" style="margin-left:8px">回列表</a>
+    </p>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+if (requireLogin()) {
+  renderUserBox();
+
+  const id = queryParam('id');
+
+  async function load() {
+    if (!id) return showAlert('缺少 id 参数，请从列表页进入');
+    try {
+      // 详情接口只返回展示字段，不含 file_path（服务器存储路径不下发）
+      const d = await request('/documents/' + id);
+      document.getElementById('title').textContent = d.title;
+      document.getElementById('kv').innerHTML = `
+        <dt>资料 id</dt><dd>${d.id}</dd>
+        <dt>原始文件名</dt><dd>${escapeHtml(d.originalName || '—')}</dd>
+        <dt>类型</dt><dd>${escapeHtml(d.fileType || '—')}</dd>
+        <dt>大小</dt><dd>${formatSize(d.fileSize)}</dd>
+        <dt>分类</dt><dd><span class="tag">${categoryName(d.categoryId)}</span></dd>
+        <dt>上传者 id</dt><dd>${d.uploaderId}</dd>
+        <dt>下载次数</dt><dd id="count">${d.downloadCount ?? 0}</dd>
+        <dt>上传时间</dt><dd class="muted">${formatTime(d.createdAt)}</dd>`;
+      document.getElementById('ops').hidden = false;
+    } catch (e) {
+      document.getElementById('title').textContent = '打不开这条资料';
+      showAlert(e.message, 'error');
+    }
+  }
+
+  document.getElementById('btn-download').onclick = async () => {
+    await downloadDocument(id);
+    // 下载成功后刷新一下次数（后端是原子自增，刷新看得到变化）
+    setTimeout(load, 600);
+  };
+
+  load();
+}
+</script>
+</body>
+</html>

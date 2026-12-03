@@ -18,8 +18,9 @@ public class DocumentDao {
         this.jdbcTemplate = jdbcTemplate;
     }
     public Map<String, Object> findById(int id) {
-        // SQL: SELECT id, title, original_name, file_path, file_type FROM document WHERE id = ?
-        String sql = "SELECT id,title,original_name,file_path,file_type FROM document WHERE id=?";
+        // 详情页要展示大小/分类/下载次数/时间，所以这里把列查全（file_path 只给下载用，详情接口不返回）
+        String sql = "SELECT id,title,original_name,file_path,file_type,file_size,"
+                + "category_id,uploader_id,download_count,created_at FROM document WHERE id=?";
         return jdbcTemplate.queryForMap(sql,id);
         // 用 queryForMap 查找不到会抛 EmptyResultDataAccessException
     }
