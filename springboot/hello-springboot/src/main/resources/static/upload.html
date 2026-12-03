@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>上传资料 · 校园资料共享平台</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">校园<span>资料</span>共享</div>
+  <div class="nav">
+    <a href="list.html">资料列表</a>
+    <a href="upload.html" class="active">上传资料</a>
+  </div>
+  <div class="right" id="userbox"></div>
+</div>
+
+<div class="wrap">
+  <div class="card">
+    <h3 style="margin-top:0">上传资料</h3>
+    <p class="muted" style="margin-top:-6px">
+      支持 pdf / doc / docx / ppt / pptx / txt / md / zip，单个文件不超过 10MB
+    </p>
+
+    <div id="alert" class="alert"></div>
+
+    <form id="form-upload">
+      <div class="field">
+        <label>标题 <span class="muted">（必填，不超过 128 字）</span></label>
+        <input id="f-title" type="text" placeholder="例如 数据结构 2026 期末真题">
+      </div>
+      <div class="field">
+        <label>分类</label>
+        <select id="f-category">
+          <option value="1">高等数学</option>
+          <option value="2" selected>数据结构</option>
+          <option value="3">计算机组成</option>
+          <option value="4">大学英语</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>文件</label>
+        <input id="f-file" type="file">
+      </div>
+      <button class="primary" type="submit" id="btn-submit">上传</button>
+    </form>
+  </div>
+
+  <!-- 上传成功后展示后端返回的真实结果，方便核对"库里那条记录"和"磁盘那个文件" -->
+  <div class="card" id="result-card" style="display:none">
+    <h3 style="margin-top:0">上传成功</h3>
+    <dl class="kv" id="result-kv"></dl>
+    <p style="margin-bottom:0">
+      <a id="link-detail" href="#">查看详情</a> ·
+      <a href="list.html">回列表</a>
+    </p>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+if (requireLogin()) {
+  renderUserBox();
+
+  document.getElementById('form-upload').onsubmit = async (e) => {
+    e.preventDefault();
+    hideAlert();
+    document.getElementById('result-card').style.display = 'none';
+
+    const title = document.getElementById('f-title').value.trim();
+    const categoryId = document.getElementById('f-category').value;
+    const fileInput = document.getElementById('f-file');
+    const file = fileInput.files[0];
+
+    if (!title) return showAlert('请填写标题');
+    if (!file) return showAlert('请选择文件');
+
+    // 关键：FormData 由浏览器自动生成 multipart 边界，
+    // 千万不要手动设置 Content-Type，否则边界丢了后端直接 415
+    const form = new FormData();
+    form.append('title', title);
+    form.append('categoryId', categoryId);
+    form.append('file', file);
+
+    const btn = document.getElementById('btn-submit');
+    btn.disabled = true; btn.textContent = '上传中…';
+    try {
+      const data = await request('/documents/upload', { method: 'POST', body: form });
+      renderResult(data);
+      e.target.reset();
+    } catch (err) {
+      showAlert(err.message || '上传失败', 'error');
+    } finally {
+      btn.disabled = false; btn.textContent = '上传';
+    }
+  };
+
+  function renderResult(data) {
+    document.getElementById('result-card').style.display = '';
+    document.getElementById('result-kv').innerHTML = `
+      <dt>资料 id</dt><dd>${data.id}</dd>
+      <dt>标题</dt><dd>${escapeHtml(data.title)}</dd>
+      <dt>原始文件名</dt><dd>${escapeHtml(data.originalName || '—')}</dd>
+      <dt>大小</dt><dd>${formatSize(data.size)}</dd>
+      <dt>分类</dt><dd>${categoryName(data.categoryId)}</dd>
+      <dt>存储路径</dt><dd class="muted">${escapeHtml(data.savedAs)}</dd>`;
+    const link = document.getElementById('link-detail');
+    link.href = 'detail.html?id=' + data.id;
+  }
+}
+</script>
+</body>
+</html>

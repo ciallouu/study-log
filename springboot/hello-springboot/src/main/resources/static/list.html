@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>资料列表 · 校园资料共享平台</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">校园<span>资料</span>共享</div>
+  <div class="nav">
+    <a href="list.html" class="active">资料列表</a>
+    <a href="upload.html">上传资料</a>
+  </div>
+  <div class="right" id="userbox"></div>
+</div>
+
+<div class="wrap">
+  <div class="card">
+    <div id="alert" class="alert"></div>
+
+    <!-- 筛选区 -->
+    <div class="row" style="margin-bottom:6px">
+      <div style="flex:0 0 180px">
+        <label>分类</label>
+        <select id="f-category">
+          <option value="">全部</option>
+          <option value="1">高等数学</option>
+          <option value="2">数据结构</option>
+          <option value="3">计算机组成</option>
+          <option value="4">大学英语</option>
+        </select>
+      </div>
+      <div>
+        <label>标题关键字</label>
+        <input id="f-keyword" type="text" placeholder="例如 数据结构（支持模糊匹配）">
+      </div>
+      <div style="flex:0 0 120px; align-self:end">
+        <button class="primary" id="btn-search" style="width:100%">查询</button>
+      </div>
+    </div>
+    <p class="muted" style="margin:0 0 12px" id="summary">加载中…</p>
+
+    <table>
+      <thead>
+      <tr>
+        <th style="width:52%">标题</th>
+        <th>分类</th>
+        <th>大小</th>
+        <th>下载</th>
+        <th>上传时间</th>
+        <th style="width:130px">操作</th>
+      </tr>
+      </thead>
+      <tbody id="rows">
+      <tr><td colspan="6" class="muted">加载中…</td></tr>
+      </tbody>
+    </table>
+
+    <div class="pager">
+      <button id="btn-prev">上一页</button>
+      <span class="muted" id="pageinfo"></span>
+      <button id="btn-next">下一页</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+if (requireLogin()) {
+  renderUserBox();
+
+  const params = { page: 1, size: 10, categoryId: '', keyword: '' };
+
+  async function load() {
+    const query = new URLSearchParams();
+    query.set('page', params.page);
+    query.set('size', params.size);
+    if (params.categoryId) query.set('categoryId', params.categoryId);
+    if (params.keyword) query.set('keyword', params.keyword);
+
+    try {
+      const data = await request('/documents?' + query.toString());
+      renderRows(data);
+    } catch (e) {
+      showAlert(e.message, 'error');
+    }
+  }
+
+  function renderRows(data) {
+    const tbody = document.getElementById('rows');
+    const items = data.items || [];
+    document.getElementById('summary').textContent =
+      `共 ${data.total} 条，第 ${data.page} 页 / 共 ${Math.max(1, Math.ceil(data.total / data.size))} 页`;
+
+    if (items.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="muted">没有符合条件的资料</td></tr>';
+    } else {
+      tbody.innerHTML = items.map(it => `
+        <tr>
+          <td><a href="detail.html?id=${it.id}">${escapeHtml(it.title)}</a></td>
+          <td><span class="tag">${categoryName(it.category_id)}</span></td>
+          <td>${formatSize(it.file_size)}</td>
+          <td>${it.download_count ?? 0}</td>
+          <td class="muted">${formatTime(it.created_at)}</td>
+          <td>
+            <div class="ops">
+              <a href="detail.html?id=${it.id}">详情</a>
+              <a href="#" data-download="${it.id}">下载</a>
+            </div>
+          </td>
+        </tr>`).join('');
+
+      // 下载链接统一在事件代理里处理（<a href> 带不上 Authorization 头）
+      tbody.querySelectorAll('[data-download]').forEach(a => {
+        a.onclick = (ev) => {
+          ev.preventDefault();
+          downloadDocument(a.getAttribute('data-download'));
+        };
+      });
+    }
+
+    document.getElementById('pageinfo').textContent = `第 ${data.page} 页`;
+    document.getElementById('btn-prev').disabled = data.page <= 1;
+    document.getElementById('btn-next').disabled = data.page * data.size >= data.total;
+  }
+
+  document.getElementById('btn-search').onclick = () => {
+    hideAlert();
+    params.categoryId = document.getElementById('f-category').value;
+    params.keyword = document.getElementById('f-keyword').value.trim();
+    params.page = 1;
+    load();
+  };
+
+  document.getElementById('f-keyword').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('btn-search').click();
+  });
+
+  document.getElementById('btn-prev').onclick = () => { params.page--; load(); };
+  document.getElementById('btn-next').onclick = () => { params.page++; load(); };
+
+  load();
+}
+</script>
+</body>
+</html>

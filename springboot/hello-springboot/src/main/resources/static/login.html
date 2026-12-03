@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · 校园资料共享平台</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="login-wrap">
+  <div class="card">
+    <h2 style="margin:0 0 4px">校园资料共享平台</h2>
+    <p class="muted" style="margin:0 0 18px">课程资料 / 历年试题</p>
+
+    <div class="tabs">
+      <button id="tab-login" class="active" type="button">登录</button>
+      <button id="tab-register" type="button">注册</button>
+    </div>
+
+    <div id="alert" class="alert"></div>
+
+    <!-- 登录 -->
+    <form id="form-login">
+      <div class="field">
+        <label>用户名</label>
+        <input id="login-username" type="text" autocomplete="username" placeholder="例如 test01">
+      </div>
+      <div class="field">
+        <label>密码</label>
+        <input id="login-password" type="password" autocomplete="current-password" placeholder="至少 6 位">
+      </div>
+      <button class="primary" type="submit" style="width:100%">登录</button>
+    </form>
+
+    <!-- 注册 -->
+    <form id="form-register" style="display:none">
+      <div class="field">
+        <label>用户名</label>
+        <input id="reg-username" type="text" autocomplete="username">
+      </div>
+      <div class="field">
+        <label>密码</label>
+        <input id="reg-password" type="password" autocomplete="new-password" placeholder="至少 6 位">
+      </div>
+      <div class="field">
+        <label>手机号（可选）</label>
+        <input id="reg-phone" type="text">
+      </div>
+      <button class="primary" type="submit" style="width:100%">注册</button>
+    </form>
+  </div>
+  <p class="muted" style="text-align:center;margin-top:14px">
+    当前是 <span id="host"></span>
+  </p>
+</div>
+
+<script src="app.js"></script>
+<script>
+document.getElementById('host').textContent = location.host;
+
+const alertBox = document.getElementById('alert');
+
+document.getElementById('tab-login').onclick = () => switchTab('login');
+document.getElementById('tab-register').onclick = () => switchTab('register');
+
+function switchTab(which) {
+  hideAlert();
+  const isLogin = which === 'login';
+  document.getElementById('tab-login').className = isLogin ? 'active' : '';
+  document.getElementById('tab-register').className = isLogin ? '' : 'active';
+  document.getElementById('form-login').style.display = isLogin ? '' : 'none';
+  document.getElementById('form-register').style.display = isLogin ? 'none' : '';
+}
+
+// 票过期被踢回来时会带 ?expired=1
+if (queryParam('expired')) showAlert('登录已过期，请重新登录', 'error');
+
+// 已经登录过就直接进列表
+if (getToken() && !queryParam('expired')) location.replace('list.html');
+
+document.getElementById('form-login').onsubmit = async (e) => {
+  e.preventDefault();
+  hideAlert();
+  const username = document.getElementById('login-username').value.trim();
+  const password = document.getElementById('login-password').value;
+  if (!username || !password) return showAlert('请输入用户名和密码');
+
+  const btn = e.target.querySelector('button');
+  btn.disabled = true; btn.textContent = '登录中…';
+  try {
+    const data = await request('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    saveSession(data);
+    location.replace('list.html');
+  } catch (err) {
+    showAlert(err.message || '登录失败');
+  } finally {
+    btn.disabled = false; btn.textContent = '登录';
+  }
+};
+
+document.getElementById('form-register').onsubmit = async (e) => {
+  e.preventDefault();
+  hideAlert();
+  const username = document.getElementById('reg-username').value.trim();
+  const password = document.getElementById('reg-password').value;
+  const phone = document.getElementById('reg-phone').value.trim();
+  if (!username || password.length < 6) return showAlert('用户名必填，密码至少 6 位');
+
+  const btn = e.target.querySelector('button');
+  btn.disabled = true; btn.textContent = '提交中…';
+  try {
+    const payload = { username, password };
+    if (phone) payload.phone = phone;
+    await request('/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    // 注册接口只回 201 + 空 body，所以要再登录一次拿票
+    const data = await request('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    saveSession(data);
+    location.replace('list.html');
+  } catch (err) {
+    showAlert(err.message || '注册失败');
+  } finally {
+    btn.disabled = false; btn.textContent = '注册';
+  }
+};
+</script>
+</body>
+</html>

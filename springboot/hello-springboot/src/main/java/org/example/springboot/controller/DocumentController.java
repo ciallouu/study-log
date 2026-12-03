@@ -130,6 +130,33 @@ public class DocumentController {
                 .body(resource);
     }
     /**
+     * 详情接口：GET /api/documents/{id}
+     * 只返回展示需要的字段——file_path 是服务器上的存储路径，属内部结构，前端不需要，
+     * 返回出去等于把目录规则告诉对方（和 500 里泄露 /opt 路径是同一类问题）。
+     */
+    @GetMapping("/{id}")
+    public Map<String, Object> detail(@PathVariable int id) {
+        Map<String, Object> row;
+        try {
+            row = documentDao.findById(id);
+        } catch (EmptyResultDataAccessException e) {
+            throw new ApiException(404, "资料不存在");
+        }
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("id", row.get("id"));
+        result.put("title", row.get("title"));
+        result.put("originalName", row.get("original_name"));
+        result.put("fileType", row.get("file_type"));
+        result.put("fileSize", row.get("file_size"));
+        result.put("categoryId", row.get("category_id"));
+        result.put("uploaderId", row.get("uploader_id"));
+        result.put("downloadCount", row.get("download_count"));
+        // created_at 是 java.sql.Timestamp，直接交给 Jackson 会序列化成毫秒数，转成字符串更好读
+        result.put("createdAt", String.valueOf(row.get("created_at")));
+        return result;
+    }
+
+    /**
      * 列表接口：GET /api/documents?page=1&size=10&categoryId=2&keyword=xxx
      * 两个筛选参数用 Integer/包装类，是因为 int 默认值 0 无法表达"用户根本没传这个参数"，
      * 用 int 会导致 categoryId != null 永远成立，每次都拼上 AND category_id = 0 → 查出 0 条。
