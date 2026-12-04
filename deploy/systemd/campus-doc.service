@@ -1,0 +1,16 @@
+[Unit]
+Description=campus-doc - Spring Boot API
+After=network.target mysql.service
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/campus-doc
+ExecStart=/usr/bin/java -Xmx512m -jar /opt/campus-doc/campus-doc.jar
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=10
+StandardOutput=append:/opt/campus-doc/app.log
+StandardError=append:/opt/campus-doc/app.log
+
+[Install]
+WantedBy=multi-user.target

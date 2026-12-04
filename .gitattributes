@@ -1,0 +1,4 @@
+* text=auto
+
+# 部署配置必须保持 LF（systemd / nginx 对 CRLF 敏感）
+deploy/** text eol=lf
