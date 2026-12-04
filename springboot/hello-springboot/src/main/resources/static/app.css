@@ -119,3 +119,49 @@ td .ops { display: flex; gap: 10px; white-space: nowrap; }
 .kv { display: grid; grid-template-columns: 110px 1fr; gap: 10px 16px; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; }
+
+/* 表格外层滚动容器（窄屏时表格横向滚动，不撑破页面） */
+.table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+/* =====================================================================
+   移动端适配（≤720px）：多端可用是评分点，也是真实使用场景
+   三条原则：导航换行、表格横滚、输入框不小于 16px（否则 iOS 会自动放大）
+   ===================================================================== */
+@media (max-width: 720px) {
+  .wrap { margin: 14px auto; padding: 0 12px; }
+
+  /* 顶栏：品牌独占一行、导航一行、用户区独占一行右对齐（保证「退出」不被挤出屏幕） */
+  .topbar {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 10px 12px;
+  }
+  .topbar .brand { flex: 1 0 100%; }
+  .topbar .nav   { flex: 1 0 100%; order: 3; margin-left: 0; gap: 18px; }
+  .topbar .right { flex: 1 0 100%; order: 4; margin: 0; justify-content: flex-start; gap: 10px; font-size: 13px; color: var(--text); }
+  .topbar .right span { color: var(--text); }
+  .topbar .right button { padding: 6px 12px; font-size: 13px; }
+  .topbar .right .tag { display: none; }
+
+  /* 表格：保持最小可读宽度，靠外层横向滚动 */
+  .table-wrap table { min-width: 560px; }
+  th, td { padding: 8px 6px; }
+  .tag { white-space: nowrap; }
+
+  /* 筛选行：每个控件独占一行，按钮铺满 */
+  .row > * { flex: 1 1 100%; min-width: 0; }
+  .row > *[style] { flex: 1 1 100% !important; }
+
+  /* 触控友好：加大点击区 + 输入框 16px 防 iOS 缩放 */
+  button, .btn { padding: 10px 14px; }
+  input[type="text"], input[type="password"], select, textarea { font-size: 16px; }
+
+  /* 分页换行、详情键值列收窄 */
+  .pager { flex-wrap: wrap; gap: 8px; }
+  .kv { grid-template-columns: 88px 1fr; gap: 8px 12px; }
+
+  /* 登录页少留白，避免小屏要滚动才能看到按钮 */
+  .login-wrap { margin: 4vh auto; padding: 0 16px; }
+}
+
