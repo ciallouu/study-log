@@ -52,13 +52,17 @@ function renderUserBox() {
 
 /* ---------- 请求封装 ---------- */
 async function request(path, options = {}) {
-  const headers = Object.assign({}, options.headers || {});
+  // authRedirect=false 的用途：登录/注册这类"本身就是去换票"的请求，
+  // 它们的 401 是"口令错"而不是"票过期"，不能统一跳转登录页，否则会显示成"登录已过期"
+  const { authRedirect = true, ...init } = options;
+
+  const headers = Object.assign({}, init.headers || {});
   const token = getToken();
   if (token) headers['Authorization'] = 'Bearer ' + token;
 
-  const res = await fetch(API_BASE + path, Object.assign({}, options, { headers }));
+  const res = await fetch(API_BASE + path, Object.assign({}, init, { headers }));
 
-  if (res.status === 401) {
+  if (res.status === 401 && authRedirect) {
     clearSession();
     location.replace('login.html?expired=1');
     throw new Error('未登录或登录已过期');

@@ -90,6 +90,7 @@ document.getElementById('form-login').onsubmit = async (e) => {
   try {
     const data = await request('/auth/login', {
       method: 'POST',
+      authRedirect: false,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password })
     });
@@ -117,12 +118,14 @@ document.getElementById('form-register').onsubmit = async (e) => {
     if (phone) payload.phone = phone;
     await request('/auth/register', {
       method: 'POST',
+      authRedirect: false,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
     // 注册接口只回 201 + 空 body，所以要再登录一次拿票
     const data = await request('/auth/login', {
       method: 'POST',
+      authRedirect: false,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password })
     });
