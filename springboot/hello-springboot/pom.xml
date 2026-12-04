@@ -32,6 +32,18 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+
+    <!-- Redis：Spring Data Redis（默认客户端 Lettuce） -->
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-data-redis</artifactId>
+    </dependency>
+    <!-- MyBatis：4.x 对齐 Spring Boot 4 / Spring Framework 7（3.0.x 只支持 Boot 3） -->
+    <dependency>
+        <groupId>org.mybatis.spring.boot</groupId>
+        <artifactId>mybatis-spring-boot-starter</artifactId>
+        <version>4.1.0</version>
         </dependency>
 
         <!-- MySQL 驱动，只在运行时需要 -->

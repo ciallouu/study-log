@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- namespace 必须与接口全限定名完全一致：MyBatis 靠它把 XML 里的 statement 绑到接口方法上 -->
+<mapper namespace="org.example.springboot.mapper.DocumentMapper">
+
+    <!-- 列表要的列（不含 file_path：列表页不需要，少查一列也少一次回表取数） -->
+    <sql id="listColumns">
+        id, title, original_name, category_id, uploader_id,
+        file_size, file_type, audit_status, download_count, created_at
+    </sql>
+
+    <!--
+      公共条件片段：search 与 countSearch 共用同一份，这是 MyBatis 相比手拼字符串最直接的好处——
+      改一处两处同时生效，不可能出现"总数与列表条件不一致"。
+      <where> 标签负责两件事：①自动加 WHERE ②自动去掉开头多余的 AND（所以每个 <if> 都敢以 AND 开头）
+    -->
+    <sql id="cond">
+        <where>
+            <if test="categoryId != null">
+                AND category_id = #{categoryId}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND title LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+        </where>
+    </sql>
+
+    <select id="findById" resultType="java.util.LinkedHashMap">
+        SELECT id, title, original_name, file_path, file_type, file_size,
+               category_id, uploader_id, download_count, created_at
+        FROM document
+        WHERE id = #{id}
+    </select>
+
+    <select id="search" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="listColumns"/>
+        FROM document
+        <include refid="cond"/>
+        <!-- created_at 不唯一：必须追加唯一列 id，排序才是稳定排序，分页才不会重复/漏行 -->
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countSearch" resultType="int">
+        SELECT COUNT(*) FROM document
+        <include refid="cond"/>
+    </select>
+
+    <!--
+      useGeneratedKeys + keyProperty：让 MyBatis 用 JDBC 的 RETURN_GENERATED_KEYS 通道
+      把自增 id 回写到参数 Map 的 "id" 键上，调用方取 params.get("id") 即可。
+      这就是 JdbcTemplate 里要写 PreparedStatementCreator + GeneratedKeyHolder 的那套动作。
+    -->
+    <insert id="insert" parameterType="map" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO document
+            (title, original_name, category_id, uploader_id,
+             file_path, file_size, file_type, audit_status, download_count)
+        VALUES
+            (#{title}, #{originalName}, #{categoryId}, #{uploaderId},
+             #{filePath}, #{fileSize}, #{fileType}, 0, 0)
+    </insert>
+
+    <update id="increaseDownloadCount">
+        UPDATE document SET download_count = download_count + 1 WHERE id = #{id}
+    </update>
+</mapper>

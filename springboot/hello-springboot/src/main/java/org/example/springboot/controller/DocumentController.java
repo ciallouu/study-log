@@ -1,11 +1,12 @@
 package org.example.springboot.controller;
 
-import org.springframework.core.io.Resource;
 import org.example.springboot.common.ApiException;
-import org.example.springboot.dao.DocumentDao;
+import org.example.springboot.common.JsonCache;
+import org.example.springboot.mapper.DocumentMapper;
+import tools.jackson.core.type.TypeReference;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
-import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -17,20 +18,30 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-@RestController// ← 缺：登记成 Bean，并且返回值自动转 JSON
-@RequestMapping("/api/documents")        // ← 缺：路径前缀，让请求落进 /api/** 被拦截器管
+@RestController
+@RequestMapping("/api/documents")
 public class DocumentController {
+
     @Value("${app.upload-dir}")
     private String uploadDir;
-    private final DocumentDao documentDao;
 
-    public DocumentController(DocumentDao documentDao) {
-        this.documentDao = documentDao;
+    private final DocumentMapper documentMapper;
+    private final JsonCache cache;
+
+    /** 详情缓存 key：与分类缓存用不同前缀，便于按前缀排查 */
+    private static final String DETAIL_KEY_PREFIX = "cache:doc:v1:";
+    private static final java.time.Duration DETAIL_TTL = java.time.Duration.ofMinutes(5);
+
+    public DocumentController(DocumentMapper documentMapper, JsonCache cache) {
+        this.documentMapper = documentMapper;
+        this.cache = cache;
     }
+
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Map<String, Object> upload(
             @RequestParam("file") MultipartFile file,
@@ -38,22 +49,22 @@ public class DocumentController {
             @RequestParam("categoryId") int categoryId,
             @RequestAttribute("ctx.userId") int uploaderId) throws IOException {
         //加校验
-        if(file.isEmpty()){
-            throw new ApiException(400,"文件为空");
+        if (file.isEmpty()) {
+            throw new ApiException(400, "文件为空");
         }
-        String safeTitle = title ==null ? "":title.trim();
-        if(safeTitle.isEmpty()){
-            throw new ApiException(400,"标题不能为空");
+        String safeTitle = title == null ? "" : title.trim();
+        if (safeTitle.isEmpty()) {
+            throw new ApiException(400, "标题不能为空");
         }
-        if(safeTitle.length() > 128){
-            throw new ApiException(400,"标题不能超过128字符");
+        if (safeTitle.length() > 128) {
+            throw new ApiException(400, "标题不能超过128字符");
         }
-        //扩展名白名单（注意 originalFilename 可能是 null
-        String original= file.getOriginalFilename();
-        String ext="";
-        if(original != null){
+        //扩展名白名单（注意 originalFilename 可能是 null）
+        String original = file.getOriginalFilename();
+        String ext = "";
+        if (original != null) {
             int dot = original.lastIndexOf('.');
-            if(dot >= 0){
+            if (dot >= 0) {
                 ext = original.substring(dot + 1).toLowerCase();
             }
         }
@@ -62,13 +73,13 @@ public class DocumentController {
         if (safeOriginal.length() > 255) {          // 对齐 original_name varchar(255)
             safeOriginal = safeOriginal.substring(0, 255);
         }
-        List<String> allowed=List.of("pdf","doc","docx","ppt","pptx","txt","md","zip");
-        if(!allowed.contains(ext)){
-            throw new ApiException(400,"不接受的文件类型");
+        List<String> allowed = List.of("pdf", "doc", "docx", "ppt", "pptx", "txt", "md", "zip");
+        if (!allowed.contains(ext)) {
+            throw new ApiException(400, "不接受的文件类型");
         }
-        long maxBytes = 10L *1024 * 1024;
-        if(file.getSize()>maxBytes){
-            throw new ApiException(400,"文件不能超过 10MB");
+        long maxBytes = 10L * 1024 * 1024;
+        if (file.getSize() > maxBytes) {
+            throw new ApiException(400, "文件不能超过 10MB");
         }
 
         //落盘
@@ -78,13 +89,23 @@ public class DocumentController {
         Files.createDirectories(dir);
         Path target = dir.resolve(uuid + "." + ext);
         file.transferTo(target.toFile());
-        String relativePath = subDir + "/" + uuid + "." + ext;//存库用相对路径
+        String relativePath = subDir + "/" + uuid + "." + ext;   // 存库用相对路径
         System.out.println("已保存: " + relativePath + " / " + file.getSize() + " 字节");
+
         // ── 第 6 关：写库。写库失败就把刚落盘的文件删掉，避免孤儿文件
         int documentId;
         try {
-            documentId = documentDao.insert(
-                    safeTitle, safeOriginal, categoryId, uploaderId, relativePath, file.getSize(), ext);
+            // MyBatis 版插入：参数装进 Map，自增 id 由 useGeneratedKeys 回写到 "id" 键
+            Map<String, Object> params = new LinkedHashMap<>();
+            params.put("title", safeTitle);
+            params.put("originalName", safeOriginal);
+            params.put("categoryId", categoryId);
+            params.put("uploaderId", uploaderId);
+            params.put("filePath", relativePath);
+            params.put("fileSize", file.getSize());
+            params.put("fileType", ext);
+            documentMapper.insert(params);
+            documentId = ((Number) params.get("id")).intValue();
         } catch (RuntimeException e) {
             Files.deleteIfExists(target);   // 补偿
             throw e;                        // 照旧往上抛，交给 GlobalExceptionHandler
@@ -92,23 +113,22 @@ public class DocumentController {
 
         System.out.println("已入库: id=" + documentId + " / " + relativePath);
 
-        // 注意：Map.of 不允许 null 值，而 getOriginalFilename/getContentType 可能返回 null
+        // 注意：Map.of 不允许 null 值，所以这里用的都是校验后的非空变量
         return Map.of(
-                "id",           documentId,
-                "savedAs",    relativePath,        // ← 真正存到磁盘的名字
-                "originalName", safeOriginal,      // ← 用户上传时的原名（展示用）
-                "size",       file.getSize(),
-                "title",      safeTitle,           // ← 用校验后的
+                "id", documentId,
+                "savedAs", relativePath,          // ← 真正存到磁盘的名字
+                "originalName", safeOriginal,     // ← 用户上传时的原名（展示用）
+                "size", file.getSize(),
+                "title", safeTitle,
                 "categoryId", categoryId,
                 "uploaderId", uploaderId);
-
     }
+
     @GetMapping("/{id}/download")
     public ResponseEntity<Resource> download(@PathVariable int id) {
-        Map<String, Object> row;
-        try {
-            row = documentDao.findById(id);
-        } catch (EmptyResultDataAccessException e) {
+        // MyBatis 查不到返回 null（不像 JdbcTemplate 的 queryForMap 会抛异常）
+        Map<String, Object> row = documentMapper.findById(id);
+        if (row == null) {
             throw new ApiException(404, "资料不存在");
         }
 
@@ -116,8 +136,10 @@ public class DocumentController {
         if (!Files.exists(file)) {
             throw new ApiException(404, "文件已丢失，请联系管理员");
         }
-        documentDao.increaseDownloadCount(id);
-        Resource resource = new FileSystemResource(file);
+        documentMapper.increaseDownloadCount(id);
+        // 计数变了 → 详情缓存里的 downloadCount 就过期了，删掉让它下次重新回源
+        // 这就是"写后失效"：改数据时删缓存，而不是去改缓存里的某个字段（后者容易漏、容易不一致）
+        cache.evict(DETAIL_KEY_PREFIX + id);
 
         String rawName = (String) row.get("original_name");
         if (rawName == null || rawName.isBlank()) {
@@ -127,8 +149,9 @@ public class DocumentController {
 
         return ResponseEntity.ok()
                 .header("Content-Disposition", "attachment; filename=\"" + encoded + "\"")
-                .body(resource);
+                .body(new FileSystemResource(file));
     }
+
     /**
      * 详情接口：GET /api/documents/{id}
      * 只返回展示需要的字段——file_path 是服务器上的存储路径，属内部结构，前端不需要，
@@ -136,13 +159,19 @@ public class DocumentController {
      */
     @GetMapping("/{id}")
     public Map<String, Object> detail(@PathVariable int id) {
-        Map<String, Object> row;
-        try {
-            row = documentDao.findById(id);
-        } catch (EmptyResultDataAccessException e) {
+        String cacheKey = DETAIL_KEY_PREFIX + id;
+        // 第一步：查缓存（命中就直接返回，省掉的正是"一次数据库往返"）
+        Map<String, Object> cached = cache.get(cacheKey, new TypeReference<Map<String, Object>>() {});
+        if (cached != null) {
+            return cached;
+        }
+
+        // 第二步：未命中 → 回源查库
+        Map<String, Object> row = documentMapper.findById(id);
+        if (row == null) {
             throw new ApiException(404, "资料不存在");
         }
-        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", row.get("id"));
         result.put("title", row.get("title"));
         result.put("originalName", row.get("original_name"));
@@ -153,6 +182,9 @@ public class DocumentController {
         result.put("downloadCount", row.get("download_count"));
         // created_at 是 java.sql.Timestamp，直接交给 Jackson 会序列化成毫秒数，转成字符串更好读
         result.put("createdAt", String.valueOf(row.get("created_at")));
+
+        // 第三步：回写缓存（必须带 TTL），下次同样请求就不再查库
+        cache.put(cacheKey, result, DETAIL_TTL);
         return result;
     }
 
@@ -163,17 +195,18 @@ public class DocumentController {
      */
     @GetMapping
     public Map<String, Object> list(@RequestParam(defaultValue = "1") int page,
-                                    @RequestParam(defaultValue = "10") int size,
-                                    @RequestParam(required = false) Integer categoryId,
-                                    @RequestParam(required = false) String keyword) {
+                                   @RequestParam(defaultValue = "10") int size,
+                                   @RequestParam(required = false) Integer categoryId,
+                                   @RequestParam(required = false) String keyword) {
         if (page < 1) page = 1;      // 否则 offset 会算成负数 → SQL 语法错 → 500
         if (size < 1) size = 10;
         if (size > 50) size = 50;    // 上限：防止有人传 size=100000 把整表拉进内存
         int offset = (page - 1) * size;
-        return Map.of(
-                "total", documentDao.countSearch(categoryId, keyword),   // 总数与列表用同一套条件
-                "page", page,
-                "size", size,
-                "items", documentDao.search(categoryId, keyword, offset, size));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", documentMapper.countSearch(categoryId, keyword));  // 总数与列表用同一套条件
+        result.put("page", page);
+        result.put("size", size);
+        result.put("items", documentMapper.search(categoryId, keyword, offset, size));
+        return result;
     }
 }
