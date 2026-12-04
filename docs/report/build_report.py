@@ -75,6 +75,17 @@ def CAP(text):
     set_run_font(r, size=10.5)
     return p
 
+FIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'figs')
+
+def IMG(filename, width_cm=15.0):
+    """插入居中的图片（图题由紧随其后的 CAP 负责）"""
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_before = Pt(6)
+    p.paragraph_format.space_after = Pt(3)
+    p.add_run().add_picture(os.path.join(FIG_DIR, filename), width=Cm(width_cm))
+    return p
+
 def CODE(text, caption=None):
     if caption:
         P(caption, indent=False, bold=True)
@@ -293,8 +304,9 @@ P('权限控制逻辑：认证与授权分离。认证由 JwtInterceptor 完成�
   '拦截器反射读取完成（你能不能做）——两者失败返回不同状态码（401 / 403），便于前端与排查区分。')
 
 H('2.2 功能需求分析', 2)
-P('系统功能结构如图2-1所示（此处插入系统功能结构图）。')
-CAP('图2-1 系统功能结构图【待插入：可用 PPT 或 draw.io 绘制，四层：平台 → 认证/资料/下载/管理 → 子功能】')
+P('系统功能结构如图2-1所示：平台下分四个功能模块，每个模块再细分为五到六项具体能力，覆盖从注册登录到下载统计的完整闭环。')
+IMG('fig2-1-功能结构图.png', 15.5)
+CAP('图2-1 系统功能结构图')
 P('各功能点的具体需求与验收标准见表2-2。')
 TABLE(['编号', '功能', '需求描述', '验收标准'],
       [['F1', '用户注册', '用户名唯一、口令不少于 6 位', '成功 201；重名 409；口令过短 400'],
@@ -366,7 +378,8 @@ H('3 系统设计', 1)
 H('3.1 系统架构设计', 2)
 P('系统采用前后端分离的分层架构：前端静态页通过 REST 接口与后端交互，后端按"拦截器 → 控制器 → '
   '服务层 → 持久层 → 数据库"分层，中间件（JWT/Redis）以横切方式介入。整体架构如图3-1所示。')
-CAP('图3-1 系统整体架构图【待插入：浏览器 → Nginx(80，静态资源 + 反向代理) → JwtInterceptor → Controller → Mapper → MySQL，旁挂 Redis】')
+IMG('fig3-1-整体架构图.png', 15.5)
+CAP('图3-1 系统整体架构图')
 P('一次受保护请求的完整链路如下（以 GET /api/documents 为例）：')
 P('① Tomcat 接收连接并交给 DispatcherServlet；② DispatcherServlet 依据启动时建立的"方法+路径 → HandlerMethod"'
   '路由表定位处理方法；③ 进入 HandlerExecutionChain，先执行 JwtInterceptor.preHandle；④ 读取 Authorization 头，'
@@ -451,7 +464,8 @@ P('真实客户端 IP 通过 proxy_set_header X-Real-IP 与 X-Forwarded-For 透�
 
 H('3.2 数据库设计', 2)
 P('设计流程：先由用例归纳实体，再确定实体关系（ER），最后落到表结构与索引。实体关系如图3-3所示。')
-CAP('图3-3 数据库 ER 图【待插入：user 1—N document，category 1—N document，user 1—N download_record，document 1—N download_record】')
+IMG('fig3-3-ER图.png', 15.5)
+CAP('图3-3 数据库 ER 图')
 P('四个核心判断：①用户与资料是 1:N（一个用户可上传多份资料，资料必须有唯一上传者）；'
   '②分类与资料是 1:N 且分类独立成表（避免把分类写成枚举，便于运营新增）；'
   '③下载记录单独建表而非只在资料表累加计数——计数用于展示，明细用于统计与去重；'
