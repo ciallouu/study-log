@@ -20,6 +20,13 @@
   <div class="card">
     <div id="alert" class="alert"></div>
 
+    <!-- 范围切换：全部资料 / 我的上传 -->
+    <div class="row" style="margin-bottom:10px; align-items:center">
+      <label style="margin:0 10px 0 0; flex:0 0 auto">范围</label>
+      <button id="scope-all" class="primary" style="flex:0 0 auto; width:auto; margin-right:8px">全部资料</button>
+      <button id="scope-mine" style="flex:0 0 auto; width:auto">我的上传</button>
+    </div>
+
     <!-- 筛选区 -->
     <div class="row" style="margin-bottom:6px">
       <div style="flex:0 0 180px">
@@ -73,21 +80,39 @@
 if (requireLogin()) {
   renderUserBox();
 
-  const params = { page: 1, size: 10, categoryId: '', keyword: '' };
+  // scope: 'all' = 全站资料（/documents）；'mine' = 只看我的（/documents/mine）
+  const params = { page: 1, size: 10, categoryId: '', keyword: '', scope: 'all' };
 
   async function load() {
     const query = new URLSearchParams();
     query.set('page', params.page);
     query.set('size', params.size);
-    if (params.categoryId) query.set('categoryId', params.categoryId);
     if (params.keyword) query.set('keyword', params.keyword);
+    // mine 接口只按 uploaderId（票内身份）+ keyword 过滤，不接受分类，
+    // 所以切到"我的"时不要把 categoryId 发过去（发了也不会生效，容易误以为筛选坏了）
+    if (params.scope === 'all' && params.categoryId) query.set('categoryId', params.categoryId);
 
+    const path = params.scope === 'mine' ? '/documents/mine?' : '/documents?';
     try {
-      const data = await request('/documents?' + query.toString());
+      const data = await request(path + query.toString());
       renderRows(data);
     } catch (e) {
       showAlert(e.message, 'error');
     }
+  }
+
+  /** 切换范围：同步按钮高亮 + 分类框可用性 + 回到第 1 页 */
+  function setScope(scope) {
+    params.scope = scope;
+    params.page = 1;
+    const isMine = scope === 'mine';
+    document.getElementById('scope-all').className = isMine ? '' : 'primary';
+    document.getElementById('scope-mine').className = isMine ? 'primary' : '';
+    const sel = document.getElementById('f-category');
+    sel.disabled = isMine;                     // 我的上传不按分类筛，禁用比"看起来能用"更诚实
+    if (isMine) { sel.value = ''; params.categoryId = ''; }
+    hideAlert();
+    load();
   }
 
   function renderRows(data) {
@@ -97,7 +122,8 @@ if (requireLogin()) {
       `共 ${data.total} 条，第 ${data.page} 页 / 共 ${Math.max(1, Math.ceil(data.total / data.size))} 页`;
 
     if (items.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" class="muted">没有符合条件的资料</td></tr>';
+      const empty = params.scope === 'mine' ? '你还没上传过资料' : '没有符合条件的资料';
+      tbody.innerHTML = `<tr><td colspan="6" class="muted">${empty}</td></tr>`;
     } else {
       tbody.innerHTML = items.map(it => `
         <tr>
@@ -143,7 +169,11 @@ if (requireLogin()) {
   document.getElementById('btn-prev').onclick = () => { params.page--; load(); };
   document.getElementById('btn-next').onclick = () => { params.page++; load(); };
 
-  load();
+  document.getElementById('scope-all').onclick = () => setScope('all');
+  document.getElementById('scope-mine').onclick = () => setScope('mine');
+
+  // 支持深链：list.html?scope=mine 直接进"我的上传"（也方便自动化截图验收）
+  setScope(new URLSearchParams(location.search).get('scope') === 'mine' ? 'mine' : 'all');
 }
 </script>
 </body>
