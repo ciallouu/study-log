@@ -22,6 +22,10 @@
             <if test="keyword != null and keyword != ''">
                 AND title LIKE CONCAT('%', #{keyword}, '%')
             </if>
+            <!-- 我的上传：只按票里的 userId 过滤；list 传 null 时这段不生效 -->
+            <if test="uploaderId != null">
+                AND uploader_id = #{uploaderId}
+            </if>
         </where>
     </sql>
 
