@@ -203,10 +203,37 @@ public class DocumentController {
         if (size > 50) size = 50;    // 上限：防止有人传 size=100000 把整表拉进内存
         int offset = (page - 1) * size;
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("total", documentMapper.countSearch(categoryId, keyword));  // 总数与列表用同一套条件
+        result.put("total", documentMapper.countSearch(categoryId, keyword, null));  // 总数与列表用同一套条件
         result.put("page", page);
         result.put("size", size);
-        result.put("items", documentMapper.search(categoryId, keyword, offset, size));
+        result.put("items", documentMapper.search(categoryId, keyword, null, offset, size));
+        return result;
+    }
+
+    /**
+     * 我的上传：GET /api/documents/mine?page=1&size=10&keyword=xxx
+     *
+     * <p>为什么单独开接口而不是给 list 加 ?uploaderId=：
+     * uploaderId 若从 query 取，"uploaderId=3" 就能翻别人的上传列表 —— 越权。
+     * 所以这里只认票里的身份（@RequestAttribute("ctx.userId")），客户端无法指定。
+     *
+     * <p>与 /{id} 不冲突：PathPattern 比较时字面量段优先于变量段，
+     * /api/documents/mine 一定命中本方法，不会被当成 id="mine"。
+     */
+    @GetMapping("/mine")
+    public Map<String, Object> mine(@RequestParam(defaultValue = "1") int page,
+                                    @RequestParam(defaultValue = "10") int size,
+                                    @RequestParam(required = false) String keyword,
+                                    @RequestAttribute("ctx.userId") int userId) {
+        if (page < 1) page = 1;
+        if (size < 1) size = 10;
+        if (size > 50) size = 50;
+        int offset = (page - 1) * size;
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", documentMapper.countSearch(null, keyword, userId));
+        result.put("page", page);
+        result.put("size", size);
+        result.put("items", documentMapper.search(null, keyword, userId, offset, size));
         return result;
     }
 }

@@ -24,12 +24,14 @@ public interface DocumentMapper {
     /** 列表用：动态条件 + 稳定排序 + 分页 */
     List<Map<String, Object>> search(@Param("categoryId") Integer categoryId,
                                      @Param("keyword") String keyword,
+                                     @Param("uploaderId") Integer uploaderId,
                                      @Param("offset") int offset,
                                      @Param("size") int size);
 
     /** 总数：必须与 search 用完全相同的条件，否则会出现"总数 44 条却翻不到第 5 页" */
     int countSearch(@Param("categoryId") Integer categoryId,
-                    @Param("keyword") String keyword);
+                    @Param("keyword") String keyword,
+                    @Param("uploaderId") Integer uploaderId);
 
     /** 插入：自增主键通过 useGeneratedKeys 回写到参数 Map 的 "id" 键 */
     int insert(Map<String, Object> params);
