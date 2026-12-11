@@ -12,6 +12,7 @@
   <div class="nav">
     <a href="list.html" class="active">资料列表</a>
     <a href="upload.html">上传资料</a>
+    <a href="list.html?scope=mine">我的上传</a>
   </div>
   <div class="right" id="userbox"></div>
 </div>
@@ -88,9 +89,8 @@ if (requireLogin()) {
     query.set('page', params.page);
     query.set('size', params.size);
     if (params.keyword) query.set('keyword', params.keyword);
-    // mine 接口只按 uploaderId（票内身份）+ keyword 过滤，不接受分类，
-    // 所以切到"我的"时不要把 categoryId 发过去（发了也不会生效，容易误以为筛选坏了）
-    if (params.scope === 'all' && params.categoryId) query.set('categoryId', params.categoryId);
+    // mine 与 all 都支持分类筛选；区别只在"查谁"（票内身份 vs 全站）
+    if (params.categoryId) query.set('categoryId', params.categoryId);
 
     const path = params.scope === 'mine' ? '/documents/mine?' : '/documents?';
     try {
@@ -109,8 +109,7 @@ if (requireLogin()) {
     document.getElementById('scope-all').className = isMine ? '' : 'primary';
     document.getElementById('scope-mine').className = isMine ? 'primary' : '';
     const sel = document.getElementById('f-category');
-    sel.disabled = isMine;                     // 我的上传不按分类筛，禁用比"看起来能用"更诚实
-    if (isMine) { sel.value = ''; params.categoryId = ''; }
+    sel.disabled = false;                     // 我的上传按分类筛
     hideAlert();
     load();
   }
@@ -165,7 +164,8 @@ if (requireLogin()) {
   document.getElementById('f-keyword').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') document.getElementById('btn-search').click();
   });
-
+  // 分类改变 = 立刻查询（用户预期：选了就该生效）
+  document.getElementById('f-category').onchange = () => document.getElementById('btn-search').click();
   document.getElementById('btn-prev').onclick = () => { params.page--; load(); };
   document.getElementById('btn-next').onclick = () => { params.page++; load(); };
 
