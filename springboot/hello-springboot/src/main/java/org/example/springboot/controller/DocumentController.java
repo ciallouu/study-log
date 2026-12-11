@@ -224,16 +224,17 @@ public class DocumentController {
     public Map<String, Object> mine(@RequestParam(defaultValue = "1") int page,
                                     @RequestParam(defaultValue = "10") int size,
                                     @RequestParam(required = false) String keyword,
+                                    @RequestParam(required=false) Integer categoryId,
                                     @RequestAttribute("ctx.userId") int userId) {
         if (page < 1) page = 1;
         if (size < 1) size = 10;
         if (size > 50) size = 50;
         int offset = (page - 1) * size;
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("total", documentMapper.countSearch(null, keyword, userId));
+        result.put("total", documentMapper.countSearch(categoryId, keyword, userId));
         result.put("page", page);
         result.put("size", size);
-        result.put("items", documentMapper.search(null, keyword, userId, offset, size));
+        result.put("items", documentMapper.search(categoryId, keyword, userId, offset, size));
         return result;
     }
 }
