@@ -34,7 +34,7 @@ public class DocumentController {
     private final JsonCache cache;
 
     /** 详情缓存 key：与分类缓存用不同前缀，便于按前缀排查 */
-    private static final String DETAIL_KEY_PREFIX = "cache:doc:v1:";
+    private static final String DETAIL_KEY_PREFIX = org.example.springboot.common.CacheKeys.DETAIL_PREFIX;
     private static final java.time.Duration DETAIL_TTL = java.time.Duration.ofMinutes(5);
 
     public DocumentController(DocumentMapper documentMapper, JsonCache cache) {
@@ -125,11 +125,22 @@ public class DocumentController {
     }
 
     @GetMapping("/{id}/download")
-    public ResponseEntity<Resource> download(@PathVariable int id) {
+    public ResponseEntity<Resource> download(@PathVariable int id,
+                                            @RequestAttribute("ctx.userId") int viewerId,
+                                            @RequestAttribute("ctx.role") int viewerRole) {
         // MyBatis 查不到返回 null（不像 JdbcTemplate 的 queryForMap 会抛异常）
         Map<String, Object> row = documentMapper.findById(id);
         if (row == null) {
             throw new ApiException(404, "资料不存在");
+        }
+        boolean admin = isAdmin(viewerRole);
+        if (!visible(intOf(row.get("audit_status")), intOf(row.get("uploader_id")), viewerId, admin)) {
+            throw new ApiException(404, "资料不存在");
+        }
+        // 已下架：作者能看（详情页有原因）但不能下载 —— 别让内容继续传播
+        Integer auditStatus = intOf(row.get("audit_status"));
+        if (auditStatus != null && auditStatus == 0 && !admin) {
+            throw new ApiException(403, "该资料已被下架，暂不提供下载");
         }
 
         Path file = Paths.get(uploadDir, (String) row.get("file_path")).toAbsolutePath().normalize();
@@ -158,11 +169,18 @@ public class DocumentController {
      * 返回出去等于把目录规则告诉对方（和 500 里泄露 /opt 路径是同一类问题）。
      */
     @GetMapping("/{id}")
-    public Map<String, Object> detail(@PathVariable int id) {
+    public Map<String, Object> detail(@PathVariable int id,
+                                      @RequestAttribute("ctx.userId") int viewerId,
+                                      @RequestAttribute("ctx.role") int viewerRole) {
+        boolean admin = isAdmin(viewerRole);
         String cacheKey = DETAIL_KEY_PREFIX + id;
         // 第一步：查缓存（命中就直接返回，省掉的正是"一次数据库往返"）
         Map<String, Object> cached = cache.get(cacheKey, new TypeReference<Map<String, Object>>() {});
         if (cached != null) {
+            // 缓存里带了 auditStatus/uploaderId，所以命中缓存时仍能做可见性判断（否则就是越权）
+            if (!visible(intOf(cached.get("auditStatus")), intOf(cached.get("uploaderId")), viewerId, admin)) {
+                throw new ApiException(404, "资料不存在");
+            }
             return cached;
         }
 
@@ -170,6 +188,9 @@ public class DocumentController {
         Map<String, Object> row = documentMapper.findById(id);
         if (row == null) {
             throw new ApiException(404, "资料不存在");
+        }
+        if (!visible(intOf(row.get("audit_status")), intOf(row.get("uploader_id")), viewerId, admin)) {
+            throw new ApiException(404, "资料不存在");   // 对无权的人，内容和"不存在"一样
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", row.get("id"));
@@ -180,6 +201,9 @@ public class DocumentController {
         result.put("categoryId", row.get("category_id"));
         result.put("uploaderId", row.get("uploader_id"));
         result.put("downloadCount", row.get("download_count"));
+        // 审核状态给作者看（管理员下架后，作者能在详情页看到原因）
+        result.put("auditStatus", row.get("audit_status"));
+        result.put("auditReason", row.get("audit_reason"));
         // created_at 是 java.sql.Timestamp，直接交给 Jackson 会序列化成毫秒数，转成字符串更好读
         result.put("createdAt", String.valueOf(row.get("created_at")));
 
@@ -197,18 +221,23 @@ public class DocumentController {
     public Map<String, Object> list(@RequestParam(defaultValue = "1") int page,
                                    @RequestParam(defaultValue = "10") int size,
                                    @RequestParam(required = false) Integer categoryId,
-                                   @RequestParam(required = false) String keyword) {
+                                   @RequestParam(required = false) String keyword,
+                                   @RequestAttribute("ctx.userId") int viewerId,
+                                   @RequestAttribute("ctx.role") int viewerRole) {
         if (page < 1) page = 1;      // 否则 offset 会算成负数 → SQL 语法错 → 500
         if (size < 1) size = 10;
         if (size > 50) size = 50;    // 上限：防止有人传 size=100000 把整表拉进内存
         int offset = (page - 1) * size;
+        boolean isAdmin = isAdmin(viewerRole);
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("total", documentMapper.countSearch(categoryId, keyword, null));  // 总数与列表用同一套条件
+        // 总数与列表用同一套条件（含可见性），否则会出现"共 N 条却翻不到最后一页"
+        result.put("total", documentMapper.countSearch(categoryId, keyword, null, viewerId, isAdmin));
         result.put("page", page);
         result.put("size", size);
-        result.put("items", documentMapper.search(categoryId, keyword, null, offset, size));
+        result.put("items", documentMapper.search(categoryId, keyword, null, viewerId, isAdmin, offset, size));
         return result;
     }
+
 
     /**
      * 我的上传：GET /api/documents/mine?page=1&size=10&keyword=xxx
@@ -231,10 +260,30 @@ public class DocumentController {
         if (size > 50) size = 50;
         int offset = (page - 1) * size;
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("total", documentMapper.countSearch(categoryId, keyword, userId));
+        // 看自己的：viewerId 就是自己，非管理员 → 能看到自己被下架的那些（带 audit_reason）
+        result.put("total", documentMapper.countSearch(categoryId, keyword, userId, userId, false));
         result.put("page", page);
         result.put("size", size);
-        result.put("items", documentMapper.search(categoryId, keyword, userId, offset, size));
+        result.put("items", documentMapper.search(categoryId, keyword, userId, userId, false, offset, size));
         return result;
+    }
+
+    /** role >= 2 视为管理员（与 @RequireRole(2) 的判据保持一致） */
+    private boolean isAdmin(int role) {
+        return role >= 2;
+    }
+
+    /**
+     * 可见性：已下架(0)的资料，只有作者本人和管理员能看到。
+     * auditStatus 为 null 视为已通过（老数据/字段缺失时宁可放行，不要误伤）。
+     */
+    private boolean visible(Integer auditStatus, Integer uploaderId, int viewerId, boolean isAdmin) {
+        if (auditStatus == null || auditStatus == 1) return true;
+        if (isAdmin) return true;
+        return uploaderId != null && uploaderId == viewerId;
+    }
+
+    private Integer intOf(Object o) {
+        return o == null ? null : ((Number) o).intValue();
     }
 }

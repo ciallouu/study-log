@@ -21,21 +21,39 @@ public interface DocumentMapper {
     /** 详情/下载用：查全列（含 file_path），查不到返回 null */
     Map<String, Object> findById(@Param("id") int id);
 
-    /** 列表用：动态条件 + 稳定排序 + 分页 */
+    /**
+     * 列表用：动态条件 + 稳定排序 + 分页。
+     *
+     * <p>viewerId / isAdmin 是"可见性"参数（不是筛选条件）：
+     * 管理员看全部，登录用户看"已通过 + 自己上传的"，游客只看已通过。
+     */
     List<Map<String, Object>> search(@Param("categoryId") Integer categoryId,
                                      @Param("keyword") String keyword,
                                      @Param("uploaderId") Integer uploaderId,
+                                     @Param("viewerId") Integer viewerId,
+                                     @Param("isAdmin") boolean isAdmin,
                                      @Param("offset") int offset,
                                      @Param("size") int size);
 
     /** 总数：必须与 search 用完全相同的条件，否则会出现"总数 44 条却翻不到第 5 页" */
     int countSearch(@Param("categoryId") Integer categoryId,
                     @Param("keyword") String keyword,
-                    @Param("uploaderId") Integer uploaderId);
+                    @Param("uploaderId") Integer uploaderId,
+                    @Param("viewerId") Integer viewerId,
+                    @Param("isAdmin") boolean isAdmin);
+
 
     /** 插入：自增主键通过 useGeneratedKeys 回写到参数 Map 的 "id" 键 */
     int insert(Map<String, Object> params);
 
     /** 下载计数：交给数据库做原子自增 */
     void increaseDownloadCount(@Param("id") int id);
+
+    /**
+     * 管理员修改审核状态：status 1 = 通过（上架），0 = 下架；reason 下架原因，恢复时传 null。
+     * 返回受影响行数（0 表示 id 不存在）。
+     */
+    int updateAudit(@Param("id") int id,
+                    @Param("status") int status,
+                    @Param("reason") String reason);
 }
