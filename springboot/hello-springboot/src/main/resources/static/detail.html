@@ -25,6 +25,10 @@
     <p style="margin-bottom:0" id="ops" hidden>
       <button class="primary" id="btn-download">下载</button>
       <a class="btn" href="list.html" style="margin-left:8px">回列表</a>
+      <span id="admin-ops" hidden style="margin-left:16px; padding-left:16px; border-left:1px solid #e3e6eb">
+        <input id="audit-reason" placeholder="下架原因（可选，作者可见）" style="width:220px; margin-right:8px">
+        <button id="btn-audit" class="btn"></button>
+      </span>
     </p>
   </div>
 </div>
@@ -33,6 +37,7 @@
 <script>
 if (requireLogin()) {
   renderUserBox();
+  let current = null;      // 当前详情数据，供管理员下架/恢复使用
 
   const id = queryParam('id');
 
@@ -58,12 +63,37 @@ if (requireLogin()) {
         btn.disabled = true;
         btn.textContent = '已下架，不可下载';
       }
+      current = d;
       document.getElementById('ops').hidden = false;
+      // 管理员（role>=2）才看得到下架/恢复入口
+      if (getRole() >= 2) {
+        document.getElementById('admin-ops').hidden = false;
+        document.getElementById('btn-audit').textContent = d.auditStatus === 0 ? '恢复上架' : '下架';
+        document.getElementById('audit-reason').value = d.auditReason || '';
+      }
     } catch (e) {
       document.getElementById('title').textContent = '打不开这条资料';
       showAlert(e.message, 'error');
     }
   }
+
+  // 管理员下架 / 恢复上架：PATCH /api/admin/documents/{id}/audit
+  document.getElementById('btn-audit').onclick = async () => {
+    if (!current) return;
+    const next = current.auditStatus === 0 ? 1 : 0;      // 0=下架 1=通过，点一次翻转
+    const reason = document.getElementById('audit-reason').value.trim();
+    if (next === 0 && !confirm('确认下架《' + current.title + '》？作者将无法下载')) return;
+    try {
+      await request('/admin/documents/' + current.id + '/audit', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: next, reason: next === 0 ? (reason || null) : null })
+      });
+      location.reload();
+    } catch (e) {
+      showAlert(e.message, 'error');
+    }
+  };
 
   document.getElementById('btn-download').onclick = async () => {
     await downloadDocument(id);
