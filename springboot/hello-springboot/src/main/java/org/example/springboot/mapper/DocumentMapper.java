@@ -50,6 +50,12 @@ public interface DocumentMapper {
     void increaseDownloadCount(@Param("id") int id);
 
     /**
+     * 写一条下载明细。和 increaseDownloadCount 一起在下载成功后调用：
+     * 计数用于列表展示（快），明细用于统计与去重（准）。
+     */
+    int insertDownloadRecord(@Param("documentId") int documentId, @Param("userId") int userId);
+
+    /**
      * 管理员修改审核状态：status 1 = 通过（上架），0 = 下架；reason 下架原因，恢复时传 null。
      * 返回受影响行数（0 表示 id 不存在）。
      */

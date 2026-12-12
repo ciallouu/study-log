@@ -148,6 +148,10 @@ public class DocumentController {
             throw new ApiException(404, "文件已丢失，请联系管理员");
         }
         documentMapper.increaseDownloadCount(id);
+        // 明细与计数一起落库：一个给列表看（快），一个给统计/去重用（准）。
+        // 这里不加 @Transactional：两条写都在同一个连接上、失败方向一致（库挂了就都失败），
+        // 而"文件已经开始流式返回"之后不该再抛异常，所以放在返回之前、成一组的最后一步。
+        documentMapper.insertDownloadRecord(id, viewerId);
         // 计数变了 → 详情缓存里的 downloadCount 就过期了，删掉让它下次重新回源
         // 这就是"写后失效"：改数据时删缓存，而不是去改缓存里的某个字段（后者容易漏、容易不一致）
         cache.evict(DETAIL_KEY_PREFIX + id);

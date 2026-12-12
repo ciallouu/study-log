@@ -94,4 +94,14 @@
             audit_reason = #{reason}
         WHERE id = #{id}
     </update>
+
+    <!--
+      下载明细：每成功下载一次写一行（流水账，不去重）。
+      去重靠查询时 GROUP BY，不靠唯一索引 —— 同一个人隔天再下也算一次行为。
+      created_at 由数据库 DEFAULT CURRENT_TIMESTAMP 生成，不传。
+    -->
+    <insert id="insertDownloadRecord">
+        INSERT INTO download_record (document_id, user_id)
+        VALUES (#{documentId}, #{userId})
+    </insert>
 </mapper>
