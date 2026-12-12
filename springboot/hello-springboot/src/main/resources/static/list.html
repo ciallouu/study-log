@@ -126,7 +126,7 @@ if (requireLogin()) {
     } else {
       tbody.innerHTML = items.map(it => `
         <tr>
-          <td><a href="detail.html?id=${it.id}">${escapeHtml(it.title)}</a></td>
+          <td><a href="detail.html?id=${it.id}">${escapeHtml(it.title)}</a>${it.audit_status === 0 ? ' <span class="tag tag-off">已下架</span>' : ''}</td>
           <td><span class="tag">${categoryName(it.category_id)}</span></td>
           <td>${formatSize(it.file_size)}</td>
           <td>${it.download_count ?? 0}</td>

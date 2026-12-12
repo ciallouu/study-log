@@ -51,6 +51,13 @@ if (requireLogin()) {
         <dt>上传者 id</dt><dd>${d.uploaderId}</dd>
         <dt>下载次数</dt><dd id="count">${d.downloadCount ?? 0}</dd>
         <dt>上传时间</dt><dd class="muted">${formatTime(d.createdAt)}</dd>`;
+      // 审核状态：0 = 已下架。作者可见（能看原因），但不可下载
+      if (d.auditStatus === 0) {
+        showAlert('该资料已被管理员下架：' + (d.auditReason || '未填写原因') + '（作者可见，不可下载）', 'error');
+        const btn = document.getElementById('btn-download');
+        btn.disabled = true;
+        btn.textContent = '已下架，不可下载';
+      }
       document.getElementById('ops').hidden = false;
     } catch (e) {
       document.getElementById('title').textContent = '打不开这条资料';

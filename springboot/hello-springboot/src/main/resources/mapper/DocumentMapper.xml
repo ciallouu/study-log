@@ -26,12 +26,28 @@
             <if test="uploaderId != null">
                 AND uploader_id = #{uploaderId}
             </if>
+
+            <!--
+              可见性（审核状态）：
+                管理员           → 不加条件，看全部
+                登录用户         → 已通过的 + 自己上传的（自己被下架的也能看到）
+                游客(viewerId null) → 只能看已通过的
+              audit_status: 1 = 已通过（上传即通过），0 = 已下架
+            -->
+            <if test="!isAdmin">
+                AND (audit_status = 1
+                <if test="viewerId != null">
+                    OR uploader_id = #{viewerId}
+                </if>
+                )
+            </if>
         </where>
     </sql>
 
     <select id="findById" resultType="java.util.LinkedHashMap">
         SELECT id, title, original_name, file_path, file_type, file_size,
-               category_id, uploader_id, download_count, created_at
+               category_id, uploader_id, audit_status, audit_reason,
+               download_count, created_at
         FROM document
         WHERE id = #{id}
     </select>
@@ -61,10 +77,21 @@
              file_path, file_size, file_type, audit_status, download_count)
         VALUES
             (#{title}, #{originalName}, #{categoryId}, #{uploaderId},
-             #{filePath}, #{fileSize}, #{fileType}, 0, 0)
+             #{filePath}, #{fileSize}, #{fileType}, 1, 0)
     </insert>
 
     <update id="increaseDownloadCount">
         UPDATE document SET download_count = download_count + 1 WHERE id = #{id}
+    </update>
+
+    <!--
+      管理员修改审核状态：1 = 通过（恢复上架），0 = 下架并记录原因。
+      reason 允许为 null（恢复上架时清空）。
+    -->
+    <update id="updateAudit">
+        UPDATE document
+        SET audit_status = #{status},
+            audit_reason = #{reason}
+        WHERE id = #{id}
     </update>
 </mapper>
