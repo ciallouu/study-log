@@ -54,7 +54,7 @@
 | GET | `/api/documents/{id}/download` | Bearer | 流式输出 + 中文文件名 + 计数 SQL 原子自增 |
 | PATCH | `/api/admin/documents/{id}/audit` | 管理员 | 下架/恢复：请求体 `{status:0|1, reason}`；0=下架并记录原因，1=通过；成功后 evict 详情缓存 |
 | GET | `/api/categories` | Bearer | 分类列表（Redis 缓存）；拦截器只排除 `/api/auth/**`，**不是免鉴权** |
-| GET | `/api/users`、`/api/admin/users` | Bearer / 管理员 | 用户列表（不含口令哈希） |
+| GET | `/api/users`、`/api/admin/users` | **管理员** / 管理员 | 用户列表（不含口令哈希；`/api/users` 返回 DTO：id/username/role/createdAt，**不含 phone**） |
 | GET | `/api/admin/ping` | 管理员 | 权限注解对照组 |
 
 错误统一 `{"code": 状态码, "message": "描述"}`；状态码语义：**401=不知道你是谁（两种 message），403=知道你是谁但权限不足，404=路径/资源不存在，409=用户名冲突，413=上传超限，415=媒体类型不支持，405/406/400 均有映射；500 只在真正未预期异常时出现，生产环境 message 脱敏。**
@@ -177,7 +177,7 @@
 - 列表查询的 `key_len` 是 **4**（只命中 `category_id`）；旧实验里的 9 来自带 `created_at` 条件，不要混用。
 - `rows=3058` 来自 3000 行影子表 `document_bench`；真表 807 行（清理后 7 行）另论。
 - `download_record` **有写无读**（`insertDownloadRecord` 存在于下载路径，但无读取接口）。
-- `/api/users` 只需登录即可返回全站 `phone` 列——**已知真漏洞，正在收权**。
-- 详情接口缓存命中路径用缓存里的 `auditStatus` 判权（`DocumentController.java:182-188`），而 `JsonCache.evict` 吞异常 → **下架后若 evict 失败，5 分钟内旧缓存仍放行**；下载路径走 DB 行，不受影响。**已知真漏洞，正在修**。
+- `/api/users` 只需登录即可返回全站 `phone` 列——**已于 2026-12-18 修复**：加 `@RequireRole(2)`，返回 `UserView` record（id/username/role/createdAt，无 phone）。
+- 详情接口缓存命中路径曾用缓存里的 `auditStatus` 判权（`DocumentController.java`），而 `JsonCache.evict` 吞异常 → 下架后若 evict 失败，5 分钟内旧缓存仍放行——**已于 2026-12-18 修复**：缓存命中后仍用 `findAuthById`（主键查 `audit_status/uploader_id/audit_reason`）判权并回填最新审核字段；`visible()` 的 `null` 改为默认拒绝（fail-closed）。
 - 审核语义：`audit_status` 实际为 **0=下架 / 1=通过（上传即通过）**；设计文档里「0=待审核/2=驳回」是旧口径，属文档漂移。
 - README 数字当时过期（35 题/76 提交/4 页/21 天），已按 42 题/86 提交/5 页/28 天 同步。

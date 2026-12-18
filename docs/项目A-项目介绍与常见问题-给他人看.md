@@ -24,7 +24,7 @@
 | 资料 | `GET /api/documents`（分类+关键字+分页）、`GET /api/documents/{id}`、`GET /api/documents/mine`、`POST /api/documents/upload`、`GET /api/documents/{id}/download` |
 | 分类 | `GET /api/categories`（Redis 缓存） |
 | 审核 | `POST /api/documents/{id}/unpublish`、`POST /api/documents/{id}/restore`（管理员） |
-| 用户/管理 | `GET /api/users`、`GET /api/admin/users`、`GET /api/admin/ping` |
+| 用户/管理 | `GET /api/users`（仅管理员）、`GET /api/admin/users`、`GET /api/admin/ping` |
 
 ## 六个关键设计
 

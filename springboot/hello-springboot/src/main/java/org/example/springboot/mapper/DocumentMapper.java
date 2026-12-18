@@ -22,6 +22,12 @@ public interface DocumentMapper {
     Map<String, Object> findById(@Param("id") int id);
 
     /**
+     * 权限判定专用：只取可见性相关的 3 列（audit_status / uploader_id / audit_reason）。
+     * 缓存命中后仍要回源查这一次，保证"下架"立刻生效、不依赖 evict 是否成功。
+     */
+    Map<String, Object> findAuthById(@Param("id") int id);
+
+    /**
      * 列表用：动态条件 + 稳定排序 + 分页。
      *
      * <p>viewerId / isAdmin 是"可见性"参数（不是筛选条件）：

@@ -181,10 +181,20 @@ public class DocumentController {
         // 第一步：查缓存（命中就直接返回，省掉的正是"一次数据库往返"）
         Map<String, Object> cached = cache.get(cacheKey, new TypeReference<Map<String, Object>>() {});
         if (cached != null) {
-            // 缓存里带了 auditStatus/uploaderId，所以命中缓存时仍能做可见性判断（否则就是越权）
-            if (!visible(intOf(cached.get("auditStatus")), intOf(cached.get("uploaderId")), viewerId, admin)) {
+            // 缓存里只有展示字段；**可见性永远以数据库为准**（主键查一行）。
+            // 原因：JsonCache.evict 吞异常，若管理员下架时 evict 失败，旧缓存里的 auditStatus=1
+            // 会继续放行——这是外部评审指出的真实漏洞，所以授权不信任缓存里的 auditStatus。
+            Map<String, Object> auth = documentMapper.findAuthById(id);
+            if (auth == null) {
                 throw new ApiException(404, "资料不存在");
             }
+            if (!visible(intOf(auth.get("audit_status")), intOf(auth.get("uploader_id")), viewerId, admin)) {
+                cache.evict(cacheKey);   // 顺手把脏缓存清掉
+                throw new ApiException(404, "资料不存在");
+            }
+            // 用库里的最新审核状态覆盖缓存值，避免作者在 TTL 内看到旧状态
+            cached.put("auditStatus", auth.get("audit_status"));
+            cached.put("auditReason", auth.get("audit_reason"));
             return cached;
         }
 
@@ -279,11 +289,13 @@ public class DocumentController {
 
     /**
      * 可见性：已下架(0)的资料，只有作者本人和管理员能看到。
-     * auditStatus 为 null 视为已通过（老数据/字段缺失时宁可放行，不要误伤）。
+     *
+     * <p>2026-12-18 改为**默认拒绝**（fail-closed）：只有 auditStatus 明确等于 1 才公开，
+     * null 不再视为"通过"——字段缺失/缓存缺键时应偏向保守，而不是放行。
      */
     private boolean visible(Integer auditStatus, Integer uploaderId, int viewerId, boolean isAdmin) {
-        if (auditStatus == null || auditStatus == 1) return true;
         if (isAdmin) return true;
+        if (auditStatus != null && auditStatus == 1) return true;
         return uploaderId != null && uploaderId == viewerId;
     }
 

@@ -52,6 +52,12 @@
         WHERE id = #{id}
     </select>
 
+    <select id="findAuthById" resultType="java.util.LinkedHashMap">
+        SELECT audit_status, uploader_id, audit_reason
+        FROM document
+        WHERE id = #{id}
+    </select>
+
     <select id="search" resultType="java.util.LinkedHashMap">
         SELECT <include refid="listColumns"/>
         FROM document
