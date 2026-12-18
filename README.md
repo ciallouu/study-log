@@ -32,13 +32,13 @@
 
 | 目录 | 内容 | 规模 |
 |---|---|---|
-| [`dsa/`](dsa/) | LeetCode 题解，每题 `Solution.java` + `notes.md`（思路 / 复杂度 / 踩的坑） | **35 题** |
+| [`dsa/`](dsa/) | LeetCode 题解，每题 `Solution.java` + `notes.md`（思路 / 复杂度 / 踩的坑） | **42 题** |
 | [`java/`](java/) | Java 基础练习：面向对象、单链表手写、图书服务、并发实验 | 55 个文件 |
 | [`springboot/`](springboot/) | 项目 A 全部源码（后端 + 四页原生 JS 前端） | 57 个文件 |
 | [`docs/`](docs/) | 实验记录、设计文档、部署手册、模板总表 | 15 篇 |
 | [`deploy/`](deploy/) | Nginx 配置、systemd unit、数据库 DDL（**强制 LF**，见 `.gitattributes`） | 3 个文件 |
 
-**累计**：76 次提交 / 约 21 天有效学习 / 约 75 小时（按日均 3.5h 估算）。
+**累计**：86 次提交 / 约 28 天不间断 / 约 119.5 小时（按素材本 progress 累计）。
 
 ---
 

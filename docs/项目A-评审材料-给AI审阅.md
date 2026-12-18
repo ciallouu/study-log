@@ -23,7 +23,7 @@
 校园课程资料共享平台：学生上传 / 按「分类 + 关键字」检索 / 下载课程资料；管理员可下架 / 恢复资料；全站统一 JWT 鉴权，已部署公网。
 
 - 在线：<http://49.234.200.131>（测试账号 `test01` / `123456`；管理员账号不公开）
-- 规模：**12 个 REST 接口、4 张表、5 个索引、5 个前端页面（原生 JS）**
+- 规模：**12 个 REST 接口（其中 `/api/admin/ping` 是权限对照组、`/api/users` 与 `/api/admin/users` 重复，实质业务接口约 9 个）、4 张表、5 个索引、5 个前端页面（原生 JS）**
 - 风格：**个人独立完成**；前后端分离；**单体 + 单库 + 单 Redis**，不做微服务
 - 明确**不做**：在线预览、评论互动、全文检索、移动端原生 App、Spring Security 全家桶
 
@@ -53,7 +53,7 @@
 | POST | `/api/documents/upload` | Bearer | multipart；四道校验 + UUID 落盘 + 写库 |
 | GET | `/api/documents/{id}/download` | Bearer | 流式输出 + 中文文件名 + 计数 SQL 原子自增 |
 | PATCH | `/api/admin/documents/{id}/audit` | 管理员 | 下架/恢复：请求体 `{status:0|1, reason}`；0=下架并记录原因，1=通过；成功后 evict 详情缓存 |
-| GET | `/api/categories` | 免 | 分类列表（Redis 缓存） |
+| GET | `/api/categories` | Bearer | 分类列表（Redis 缓存）；拦截器只排除 `/api/auth/**`，**不是免鉴权** |
 | GET | `/api/users`、`/api/admin/users` | Bearer / 管理员 | 用户列表（不含口令哈希） |
 | GET | `/api/admin/ping` | 管理员 | 权限注解对照组 |
 
@@ -98,7 +98,7 @@
 ### 5.5 索引与慢 SQL：6 组 EXPLAIN 对照（见 `docs/项目B-慢SQL专题.md`）
 核心结论：
 - `category_id=?` → `ref/idx_category_time/key_len=4/rows≈750/Backward index scan`（索引也承担排序）
-- `title LIKE '%关键字%'` → `ALL/rows=3058/Using filesort`（前置 `%` 用不上 B+ 树；实测 807 行全表扫毫秒级，**评估后暂不建全文索引**）
+- `title LIKE '%关键字%'` → `ALL/rows=3058/Using filesort`（**在 3000 行影子表 `document_bench` 上测的**；前置 `%` 用不上 B+ 树；真表 807 行全表扫毫秒级，**评估后暂不建全文索引**）
 - 两者并存 → `ref/idx_category_time/key_len=4`（只吃 category，title 回表过滤，`filtered` 是估算值——LIKE 默认 1/9 = 11.11%；真实选择率要看 `EXPLAIN ANALYZE`）
 - `COUNT(*)` 场景：`Using index` 覆盖索引；`ORDER BY created_at DESC` 时 `using index` 消失（需要回表）
 - **`key_len` 逐列推算**（INT=4/TINYINT=1/DATETIME=5/VARCHAR(128) utf8mb4=514）；最左前缀；范围后列失效；`Using filesort` vs `Backward index scan`
@@ -122,10 +122,10 @@
 |---|---|
 | `Com_select` **301 → 1**（300 次请求） | Redis `INFO stats` / MySQL `Com_select` 前后差；缓存关闭 301、开启 1 |
 | 20 并发吞吐 **1505 → 1846 RPS（+22.6%）** | 本地压测脚本（每请求新建进程，客户端开销大——所以**不拿单次延迟 2ms 说事**） |
-| `key_len=9`（`idx_category_time` 两列 4+5） | `EXPLAIN` 列表查询 |
+| `key_len=4`（`idx_category_time` 只命中 `category_id` 一列 = 4 字节；**不是 9**——`key_len=9` 是早期带 `created_at` 范围条件的旧实验，列表查询没有该条件） | `EXPLAIN` 列表查询 |
 | 807 条 → 清理后 **7 条** 真数据 | 早期实验假数据 804 条已备份并删除 |
 | 重启 24 秒自愈 | `sudo reboot` 后 `systemctl status` 的 `Active: since ...` |
-| 85 次提交 / 28 天 | GitHub 公开仓库可查 |
+| 86 次提交 / 28 天（截至 2026-12-18） | GitHub 公开仓库可查 |
 | 算法 42 题 | `dsa/` 目录每题目录含 `Solution.java` + `notes.md` |
 
 自认**可能被高估/需要打问号**的点：+22.6% 是本地压测、样本小且客户端开销干扰；"301→1"是单接口单轮实测；"12 个接口"里含 2 个管理类与 1 个对照 ping；"5 个索引"里有 1 个是 `idx_title`（为 LIKE 前缀匹配准备，但实际前置 `%` 用不上——**自己觉得这个索引有点"为了有而建"**）。
@@ -168,3 +168,16 @@
 ---
 
 **再次提醒：请不要给鼓励，直接给问题与优先级。** 你的目标是帮我找出：哪些技术决策站不住、哪些地方在面试会被问穿、接下来 10 小时应该改什么。
+
+---
+
+## 11. 评审材料已知更正（2026-12-18 自查，评审前先看这节）
+
+- `GET /api/categories` **需要 Bearer**（拦截器只排除 `/api/auth/**`），此前写「免」有误。
+- 列表查询的 `key_len` 是 **4**（只命中 `category_id`）；旧实验里的 9 来自带 `created_at` 条件，不要混用。
+- `rows=3058` 来自 3000 行影子表 `document_bench`；真表 807 行（清理后 7 行）另论。
+- `download_record` **有写无读**（`insertDownloadRecord` 存在于下载路径，但无读取接口）。
+- `/api/users` 只需登录即可返回全站 `phone` 列——**已知真漏洞，正在收权**。
+- 详情接口缓存命中路径用缓存里的 `auditStatus` 判权（`DocumentController.java:182-188`），而 `JsonCache.evict` 吞异常 → **下架后若 evict 失败，5 分钟内旧缓存仍放行**；下载路径走 DB 行，不受影响。**已知真漏洞，正在修**。
+- 审核语义：`audit_status` 实际为 **0=下架 / 1=通过（上传即通过）**；设计文档里「0=待审核/2=驳回」是旧口径，属文档漂移。
+- README 数字当时过期（35 题/76 提交/4 页/21 天），已按 42 题/86 提交/5 页/28 天 同步。
