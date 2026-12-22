@@ -104,9 +104,9 @@
 - **`key_len` 逐列推算**（INT=4/TINYINT=1/DATETIME=5/VARCHAR(128) utf8mb4=514）；最左前缀；范围后列失效；`Using filesort` vs `Backward index scan`
 
 ### 5.6 审核与可见性（最近新增，最容易有漏洞的地方）
-- `audit_status`：**1=通过（上传即通过），0=下架**；`visible(auditStatus, uploaderId, viewerId, isAdmin)` = `auditStatus==null || auditStatus==1 || isAdmin || uploaderId==viewerId`（**作者始终可见，但已下架的作者不能下载**）
+- `audit_status`：**1=通过（上传即通过），0=下架**；`visible(auditStatus, uploaderId, viewerId, isAdmin)` = `isAdmin || (auditStatus != null && auditStatus == 1) || (uploaderId != null && uploaderId == viewerId)`（**默认拒绝：null/其他未知状态不公开；作者始终可见，但已下架的作者不能下载**）
 - 列表（`search`）的 SQL 可见性条件：`AND (audit_status = 1 OR uploader_id = #{viewerId} OR #{isAdmin} = 1)`（实际由 mapper 参数驱动，管理员不过滤）
-- 详情、下载、缓存命中三条路径都调用 `visible(...)`；缓存命中路径读缓存里的 `auditStatus/uploaderId`（**如果缓存里没有这两个字段，就会出现"下架后仍可看"的越权——已补**）
+- 详情、下载、缓存命中三条路径都调用 `visible(...)`；缓存命中后仍用 `findAuthById` 查库判权并刷新缓存里的审核字段，不信任缓存中的旧 `auditStatus`
 - 管理员操作接口：`PATCH /api/admin/documents/{id}/audit`（`@RequireRole(2)`），`status` 只能 0/1 否则 400；成功后**主动 `cache.evict(CacheKeys.detail(id))`**，避免 5 分钟内作者仍从缓存看到旧状态；前端详情页对管理员显示「下架/恢复」按钮
 - 残留风险：下载的 403 判断（`auditStatus==0 && !admin`）与 `visible(...)` 两处逻辑并存，规则若改要同步两处；`download_record` 明细写入与计数自增不在同一事务；`audit_reason` 目前只写不参与业务判断
 
@@ -160,7 +160,7 @@
 
 - **认证/安全**：无登出、无刷新、无频率限制；`@RequestAttribute` 用字符串 key 无编译期校验；管理员只靠 role 数字。
 - **数据一致性**：缓存与库、文件系统与库、计数与明细三处都存在不一致窗口，靠"方向选择"和 TTL 兜。
-- **测试**：没有 JUnit（只有临时脚本），没有 CI；全部靠手工 curl/Swagger 烟测。
+- **测试**：JUnit 5 已覆盖 `JwtUtil` 6 个用例与 `visible` 24 行真值表；其余仍靠手工 curl/Swagger 烟测，没有 CI。
 - **性能**：压测是自己写的脚本，样本量小；`+22.6%` 的结论边界很窄。
 - **复杂度**：单人项目为"可讲"而保留了 JdbcTemplate 的 `UserDao` 做对照，可能显得刻意。
 - **文档与实际**：`audit_status` 的注释、报告里的旧口径与实际代码可能存在 1-2 处漂移（若发现请指出）。
@@ -181,3 +181,4 @@
 - 详情接口缓存命中路径曾用缓存里的 `auditStatus` 判权（`DocumentController.java`），而 `JsonCache.evict` 吞异常 → 下架后若 evict 失败，5 分钟内旧缓存仍放行——**已于 2026-12-18 修复**：缓存命中后仍用 `findAuthById`（主键查 `audit_status/uploader_id/audit_reason`）判权并回填最新审核字段；`visible()` 的 `null` 改为默认拒绝（fail-closed）。
 - 审核语义：`audit_status` 实际为 **0=下架 / 1=通过（上传即通过）**；设计文档里「0=待审核/2=驳回」是旧口径，属文档漂移。
 - README 数字当时过期（35 题/76 提交/4 页/21 天），已按 42 题/86 提交/5 页/28 天 同步。
+- 2026-12-22 清理无关文档并重写历史后，README 同步为 47 题 / 96 次提交 / 五个页面 / `springboot` 44 个文件 / `docs` 16 篇；学习天数与小时数沿用素材本口径。

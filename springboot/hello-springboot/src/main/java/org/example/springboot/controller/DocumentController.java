@@ -288,12 +288,13 @@ public class DocumentController {
     }
 
     /**
-     * 可见性：已下架(0)的资料，只有作者本人和管理员能看到。
+     * 可见性：只有管理员、公开(1)资料、或作者本人可以看到；其余情况一律拒绝。
      *
      * <p>2026-12-18 改为**默认拒绝**（fail-closed）：只有 auditStatus 明确等于 1 才公开，
      * null 不再视为"通过"——字段缺失/缓存缺键时应偏向保守，而不是放行。
+     * 包级可见的 static 纯函数：不启动 Spring 也能由同包单测直接覆盖 24 行真值表；改规则必须同步测试。
      */
-    private boolean visible(Integer auditStatus, Integer uploaderId, int viewerId, boolean isAdmin) {
+    static boolean visible(Integer auditStatus, Integer uploaderId, int viewerId, boolean isAdmin) {
         if (isAdmin) return true;
         if (auditStatus != null && auditStatus == 1) return true;
         return uploaderId != null && uploaderId == viewerId;

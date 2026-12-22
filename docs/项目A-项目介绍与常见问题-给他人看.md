@@ -133,4 +133,4 @@ Ubuntu 24.04 单机多进程：Nginx(80) + Spring Boot(8080，仅回环) + MySQL
 
 - 在线体验：<http://49.234.200.131>（`test01` / `123456`，管理员账号不公开）
 - 公开仓库：<https://github.com/Ciallouu/study-log>（`springboot/hello-springboot` 为项目源码，`docs/` 为技术笔记）
-- 简历上的项目叙述与细节：见同目录《项目 A 简历段》与《答辩问答准备》（内部材料，不对外发）
+- 简历上的项目叙述与细节：按实际简历内容准备（不在本仓库内）
