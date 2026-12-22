@@ -63,8 +63,8 @@
 
 - `user`：`id`、`username`（唯一 `uk_username`）、`password_hash`（BCrypt 60 字符）、`role`（1 普通 / 2 管理员）、`phone`、`created_at`
 - `category`：`id`、`name`（唯一 `uk_name`）、`sort_order`、`created_at`
-- `document`：`id`、`title`(128，`idx_title`)、`original_name`(255)、`category_id`、`uploader_id`、`file_path`(255 相对路径)、`file_size`(BIGINT UNSIGNED)、`file_type`(16 白名单依据)、`audit_status`（**0=已下架 / 1=已通过，上传即通过**；schema 注释里的"0=待审核"是早期预留，未启用多级审核）、`audit_reason`、`download_count`(INT UNSIGNED 默认 0)、`created_at`
-  - 索引：`idx_category_time(category_id, created_at)`、`idx_category_status(category_id, audit_status)`、`idx_uploader_time(uploader_id, created_at)`、`idx_title(title)`、主键 `id`
+- `document`：`id`、`title`(128)、`original_name`(255)、`category_id`、`uploader_id`、`file_path`(255 相对路径)、`file_size`(BIGINT UNSIGNED)、`file_type`(16 白名单依据)、`audit_status`（**0=已下架 / 1=已通过，上传即通过**；schema 注释里的"0=待审核"是早期预留，未启用多级审核）、`audit_reason`、`download_count`(INT UNSIGNED 默认 0)、`created_at`
+  - 索引：`idx_category_time(category_id, created_at)`、`idx_category_status(category_id, audit_status)`、`idx_uploader_time(uploader_id, created_at)`、主键 `id`（`idx_title` 已于 2026-12-22 删除：前置 `%` 用不上）
 - `download_record`：`id`、`document_id`(`idx_doc`)、`user_id` + `created_at`(`idx_user_time`)
 - 核心判断：计数（`document.download_count`）用于展示、明细（`download_record`）用于统计与去重；分类独立成表是为了运营可新增。
 
@@ -128,7 +128,7 @@
 | 86 次提交 / 28 天（截至 2026-12-18） | GitHub 公开仓库可查 |
 | 算法 42 题 | `dsa/` 目录每题目录含 `Solution.java` + `notes.md` |
 
-自认**可能被高估/需要打问号**的点：+22.6% 是本地压测、样本小且客户端开销干扰；"301→1"是单接口单轮实测；"12 个接口"里含 2 个管理类与 1 个对照 ping；"5 个索引"里有 1 个是 `idx_title`（为 LIKE 前缀匹配准备，但实际前置 `%` 用不上——**自己觉得这个索引有点"为了有而建"**）。
+自认**可能被高估/需要打问号**的点：+22.6% 是本地压测、样本小且客户端开销干扰；"301→1"是单接口单轮实测；"12 个接口"里含 2 个管理类与 1 个对照 ping；"5 个索引"里有 1 个是 `idx_title`（实际前置 `%` 用不上——**已于 2026-12-22 删除，剩 4 个**）。
 
 ## 7. 已知缺口（诚实清单）
 

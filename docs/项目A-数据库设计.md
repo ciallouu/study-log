@@ -98,8 +98,8 @@ erDiagram
 | `file_path` | VARCHAR(255) | NOT NULL | 服务器上的存储路径（**数据库不存文件本体**） |
 | `file_size` | BIGINT UNSIGNED | NOT NULL DEFAULT 0 | **字节数**，显示时换算 MB |
 | `file_type` | VARCHAR(16) | NOT NULL | pdf / zip / docx |
-| `audit_status` | TINYINT | NOT NULL DEFAULT 0 | 0=待审核、1=通过、2=驳回 |
-| `audit_reason` | VARCHAR(255) | NULL | 驳回理由 |
+| `audit_status` | TINYINT | NOT NULL DEFAULT 0 | **0=已下架、1=已通过（上传即通过）**；2 为早期预留（未启用多级审核） |
+| `audit_reason` | VARCHAR(255) | NULL | 下架理由（恢复上架时清空） |
 | `download_count` | INT UNSIGNED | NOT NULL DEFAULT 0 | **冗余计数**（与 `download_record` 同事务更新） |
 | `created_at` | DATETIME | NOT NULL DEFAULT CURRENT_TIMESTAMP | 上传时间 |
 
@@ -130,7 +130,7 @@ erDiagram
 | `uk_name` | 唯一索引 | `category.name` | 防止重复课程分类 |
 | `idx_category_status` | 复合普通索引 | `category_id, audit_status` | 按分类查已通过的资料（列表页） |
 | `idx_uploader_time` | 复合普通索引 | `uploader_id, created_at` | "我的上传"按时间倒序 |
-| `idx_title` | 普通索引 | `title` | 标题前缀匹配 `LIKE '关键词%'` |
+| ~~`idx_title`~~ | ~~普通索引~~ | ~~`title`~~ | **2026-12-22 已删除**：真实查询都是前置 `%`，用不上 B+ 树索引（只有写入成本）→ 删掉 |
 | `idx_doc` | 普通索引 | `download_record.document_id` | 统计某资料的下载数 |
 | `idx_user_time` | 复合普通索引 | `download_record.user_id, created_at` | "我的下载历史" |
 
@@ -264,13 +264,12 @@ CREATE TABLE document (
   file_path      VARCHAR(255)    NOT NULL              COMMENT '服务器存储路径',
   file_size      BIGINT UNSIGNED NOT NULL DEFAULT 0    COMMENT '字节数',
   file_type      VARCHAR(16)     NOT NULL              COMMENT 'pdf/zip/docx',
-  audit_status   TINYINT         NOT NULL DEFAULT 0    COMMENT '0=待审核 1=通过 2=驳回',
+  audit_status   TINYINT         NOT NULL DEFAULT 0    COMMENT '0=已下架 1=已通过',
   audit_reason   VARCHAR(255)    NULL,
   download_count INT UNSIGNED    NOT NULL DEFAULT 0    COMMENT '冗余计数，与 download_record 同事务更新',
   created_at     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_category_status (category_id, audit_status),
-  KEY idx_uploader_time   (uploader_id, created_at),
-  KEY idx_title           (title)
+  KEY idx_uploader_time   (uploader_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='资料表';
 
 CREATE TABLE download_record (

@@ -60,6 +60,37 @@
 3. **`COUNT(*)` 出现 `Using index` = 覆盖索引**：`COUNT(*)` 只需要“有多少行”，在 `idx_category_status`/`idx_category_time` 里就能数完，**不回表**。
    - 它选了 `idx_category_status` 而不是 `idx_category_time`——因为 **没有 ORDER BY**，两个索引都能覆盖，优化器挑第一个；**索引的选择要看查询形态，不是"哪个索引新"**。
 
+## 4.5 实验三：真实列表 SQL 的 4 组（2026-12-22 补测）
+
+> 起因：外部评审指出——前两组用的是"简化 SQL"，真实列表 SQL 在普通用户视角下带 **OR 可见性条件** `(audit_status = 1 OR uploader_id = ?)`；管理员不加该条件；`categoryId` 可选。不补测就等于拿"没有 OR 的 SQL"证明"索引有用"。
+
+**数据**：`document_bench` 3000 行，`audit_status` 改成混合（2700 通过 / 300 下架），`viewer=3`；SQL 为真实列表形态（`ORDER BY created_at DESC, id DESC LIMIT 0,10`）。
+
+| 组 | 身份 | categoryId | type | key | key_len | rows | filtered | Extra |
+|---|---|---|---|---|---|---|---|---|
+| A1 | 管理员 | 无 | `ALL` | NULL | – | 3058 | 100.00 | `Using filesort` |
+| A2 | 管理员 | 2 | `ref` | `idx_category_time` | 4 | 750 | 100.00 | `Backward index scan` |
+| A3 | 普通用户（viewer=3） | 无 | `ALL` | NULL（possible: `idx_uploader_time`，**没选**） | – | 3058 | 25.00 | `Using where; Using filesort` |
+| A4 | 普通用户（viewer=3） | 2 | `ref` | `idx_category_time` | 4 | 750 | 19.00 | `Using where; Backward index scan` |
+
+`EXPLAIN ANALYZE` 实测（3000 行）：
+- A3：Table scan 3000 → Filter 2800 行 → Sort → limit 10：**1.36 ms**
+- A4：Index lookup `idx_category_time` (reverse) → filter 取到 10 条即停：**0.275 ms**
+- A2：**0.05 ms**；total `COUNT(*)`（A4 条件）：走 `idx_category_status` 覆盖扫描，0.56 ms
+
+**读出来的四件事**：
+1. **OR 条件让优化器放弃索引**：`audit_status=1 OR uploader_id=3` 是"跨两个索引的 OR"，只能全表扫 + `filesort`（A3）——评审这句话是对的。
+2. **分类条件仍能定位 + 免排序**（A4）：`key_len=4` 只用 `category_id`；`filtered=19.00` 说明 OR 只能在回表后过滤。
+3. **管理员无分类也 filesort**（A1）：`ORDER BY created_at DESC, id DESC` 没有 `(created_at, id)` 索引可顺。
+4. 现阶段数据量小（线上 `document` 10 条）→ A3 的 1.36 ms 无感；**结论写进文档，但不为此加索引/改查询**（避免为 3000 行影子表做过度设计）。
+
+### 删 `idx_title`（2026-12-22 本地已删）
+
+- 依据：前置 `%` 的 `LIKE` 用不上 B+ 树索引（实验一组 2 已证明 `ALL`），该索引在任何真实查询都不会被选中，却要承担每次写入的维护成本。
+- 本地执行：`DROP INDEX idx_title ON document; DROP INDEX idx_title ON document_bench;`，并同步改 `deploy/sql/campus_doc_schema.sql`。
+- 删后重测：A2/A3 执行计划完全不变；`title LIKE '%资料_1%'` 仍为 `ALL`（3000 行，实测 4.51 ms）→ 反证该索引确实无用。
+- **线上待办**：`ALTER TABLE document DROP INDEX idx_title;`（下次部署窗口执行）。
+
 ## 5. 结论（可直接写进面试/报告）
 
 1. **索引不只管“找”，还管“排”**：`Backward index scan` 是好事——排序被索引吃掉，没有 `filesort`。

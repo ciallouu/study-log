@@ -16,14 +16,13 @@ CREATE TABLE `document` (
   `file_path` varchar(255) NOT NULL COMMENT '服务器上的存储路径',
   `file_size` bigint unsigned NOT NULL DEFAULT '0' COMMENT '字节数',
   `file_type` varchar(16) NOT NULL COMMENT 'pdf/zip/docx',
-  `audit_status` tinyint NOT NULL DEFAULT '0' COMMENT '0=待审核 1=通过 2=驳回',
+  `audit_status` tinyint NOT NULL DEFAULT '0' COMMENT '0=已下架 1=已通过',
   `audit_reason` varchar(255) DEFAULT NULL,
   `download_count` int unsigned NOT NULL DEFAULT '0' COMMENT '冗余计数，与 download_record 同事务更新',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_category_status` (`category_id`,`audit_status`),
   KEY `idx_uploader_time` (`uploader_id`,`created_at`),
-  KEY `idx_title` (`title`),
   KEY `idx_category_time` (`category_id`,`created_at`)
 ) ENGINE=InnoDB AUTO_INCREMENT=1036 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='资料表';
 
