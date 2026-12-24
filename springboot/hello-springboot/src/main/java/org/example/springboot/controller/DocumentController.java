@@ -293,7 +293,7 @@ public class DocumentController {
      * <p>2026-12-18 改为**默认拒绝**（fail-closed）：只有 auditStatus 明确等于 1 才公开，
      * null 不再视为"通过"——字段缺失/缓存缺键时应偏向保守，而不是放行。
      */
-    private boolean visible(Integer auditStatus, Integer uploaderId, int viewerId, boolean isAdmin) {
+    static boolean visible(Integer auditStatus, Integer uploaderId, int viewerId, boolean isAdmin) {
         if (isAdmin) return true;
         if (auditStatus != null && auditStatus == 1) return true;
         return uploaderId != null && uploaderId == viewerId;
