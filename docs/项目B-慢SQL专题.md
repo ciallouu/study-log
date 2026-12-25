@@ -84,12 +84,14 @@
 3. **管理员无分类也 filesort**（A1）：`ORDER BY created_at DESC, id DESC` 没有 `(created_at, id)` 索引可顺。
 4. 现阶段数据量小（线上 `document` 10 条）→ A3 的 1.36 ms 无感；**结论写进文档，但不为此加索引/改查询**（避免为 3000 行影子表做过度设计）。
 
-### 删 `idx_title`（2026-12-22 本地已删）
+### 删 `idx_title`（2026-12-22 本地已删；2026-12-25 线上已删）
 
 - 依据：前置 `%` 的 `LIKE` 用不上 B+ 树索引（实验一组 2 已证明 `ALL`），该索引在任何真实查询都不会被选中，却要承担每次写入的维护成本。
 - 本地执行：`DROP INDEX idx_title ON document; DROP INDEX idx_title ON document_bench;`，并同步改 `deploy/sql/campus_doc_schema.sql`。
 - 删后重测：A2/A3 执行计划完全不变；`title LIKE '%资料_1%'` 仍为 `ALL`（3000 行，实测 4.51 ms）→ 反证该索引确实无用。
-- **线上待办**：`ALTER TABLE document DROP INDEX idx_title;`（下次部署窗口执行）。
+- **线上执行（2026-12-25 11:26）**：线上 MySQL 8.0.46，删除前 `document` 实测 10 行；先备份到服务器 `/var/backups/campus-doc/campus_doc-before-drop-idx_title-20261225.sql`（8035 字节，root:root 600，SHA-256 前缀 `6985cea6e41d6c10`，备份内含 `KEY idx_title (title)`，mysqldump 正常结束）。
+- 执行 `ALTER TABLE document DROP INDEX idx_title;` 成功；复核剩余索引为 `PRIMARY(id)`、`idx_category_status(category_id,audit_status)`、`idx_category_time(category_id,created_at)`、`idx_uploader_time(uploader_id,created_at)`，`idx_title` 已消失；行数仍 10，`campus-doc` 服务 active，公网首页 HTTP 200。
+- 本次只收尾线上删除与核对，**未重测线上 4 组 EXPLAIN**；A1–A4 数字仍是 12-22 本地 `document_bench` 3000 行的实验结果。
 
 ## 5. 结论（可直接写进面试/报告）
 
@@ -101,7 +103,7 @@
 
 ## 6. 局限与后续
 
-- 结论基于**本地影子表 3000 行**；线上 `document` 约 7 条（清洗后），数量级不同 → **不能直接拿本地 rows 说线上快慢**，只能证明“执行计划形态”一致。
+- 结论基于**本地影子表 3000 行**；线上 `document` 10 条（2026-12-25 实测），数量级不同 → **不能直接拿本地 rows 说线上快慢**，只能证明“执行计划形态”一致。
 - 3000 行太小，优化器的选择可能不稳定（`idx_category_status` vs `idx_category_time` 谁被选，取决于统计信息）。
 - **未做**：全文索引（`FULLTEXT` + `ngram`）对 `LIKE '%x%'` 的替代；窗口函数分页替代 `LIMIT offset`；`EXPLAIN ANALYZE` 实测耗时。
 - **面试口径**：`EXPLAIN` 五列依次看 `type → key → key_len → rows → Extra`；能说出“为什么用/为什么没用索引”比背结论值钱。
