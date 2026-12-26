@@ -34,11 +34,13 @@
 |---|---|---|
 | [`dsa/`](dsa/) | LeetCode 题解，每题 `Solution.java` + `notes.md`（思路 / 复杂度 / 踩的坑） | **48 题** |
 | [`java/`](java/) | Java 基础练习：面向对象、单链表手写、图书服务、并发实验 | 55 个文件 |
-| [`springboot/`](springboot/) | 项目 A 全部源码（后端 + 五个原生 HTML/JS 页面） | 43 个文件 |
+| [`springboot/`](springboot/) | 项目 A 全部源码（后端 + 五个原生 HTML/JS 页面 + 34 条 JUnit/MockMvc 测试） | 51 个文件 |
 | [`docs/`](docs/) | 实验记录、设计文档、部署手册、模板总表 | 16 篇 |
 | [`deploy/`](deploy/) | Nginx 配置、systemd unit、数据库 DDL（**强制 LF**，见 `.gitattributes`） | 3 个文件 |
 
-**累计**：97 次提交 / 约 28 天不间断 / 约 119.5 小时（按素材本 progress 累计）。
+**累计**：105 次提交 / 约 52 天 / 约 139.7 小时（按素材本 progress 33 条累计）。
+
+**测试与 CI**：34 条 JUnit/MockMvc 测试（visible 真值表 24 + MockMvc 安全状态 3 + JwtUtil 6 + context 1），GitHub Actions 在每次 push `main` 时自动运行（`.github/workflows/ci.yml`）；集成测试走 `test` profile + H2 内存库，不依赖本机被忽略的配置文件。
 
 ---
 
@@ -86,4 +88,4 @@
 
 ---
 
-_最后更新：2026-12-25_
+_最后更新：2026-12-26_
